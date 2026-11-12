@@ -1,0 +1,33 @@
+# 列表, 字典与集合.
+#
+# 运行: cargo run -p ksl-cli -- run examples/language/collections.ksl
+
+@Let[numbers, ListRangeI64[1, 6, 1u32]];
+@Let[squares, @ListMap[numbers, @Fn[[n : i64] : i64, MulI64[n, n]]]];
+@Let[evens, @ListFilter[numbers, @Fn[[n : i64] : bool,
+  EqualI64[ModuloI64[n, 2i64], 0i64]]]];
+@Let[sum, @ListFold[numbers, @Fn[[n : i64, acc : i64] : i64,
+  AddI64[acc, n]], 0i64]];
+@Let[sorted, @ListSort[numbers, @Fn[[left : i64, right : i64] : bool,
+  GreaterI64[left, right]]]];
+Print[f"numbers={numbers} squares={squares} evens={evens}\n"];
+Print[f"sum={sum} descending={sorted}\n"];
+
+# 字典按键排序, 查找失败时使用默认值.
+@Let[ages, @Dict[("alice", 30i64), ("bob", 25i64)]];
+@Let[alice, @DictGet[ages, "alice", 0i64]];
+@Let[carol, @DictGet[ages, "carol", -1i64]];
+@Let[with_carol, @DictPut[ages, "carol", 41i64]];
+@Let[keys, @DictKeys[with_carol]];
+Print[f"alice={alice} carol={carol} keys={keys}\n"];
+
+# 集合去重并提供并集, 交集与差集.
+@Let[tags, @SetFromList[{"rust", "ksl", "rust"}]];
+@Let[more_tags, @SetInsert[tags, "graphics"]];
+@Let[other, @SetFromList[{"ksl", "audio"}]];
+@Let[tag_items, @SetItems[more_tags]];
+@Let[union_items, @SetItems[@SetUnion[more_tags, other]]];
+@Let[intersection_items, @SetItems[@SetIntersect[more_tags, other]]];
+Print[f"tags={tag_items}\n"];
+Print[f"union={union_items}\n"];
+Print[f"intersection={intersection_items}\n"];

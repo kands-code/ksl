@@ -1,0 +1,154 @@
+# 任务管理器的任务服务入口.
+#
+# 服务任务持有任务列表, 客户端经 Channel 发送请求并在回复 Channel 上取值.
+# 每次变更后写回模块所在目录的 `tmp/tasks.txt`.
+# 输入 `quit` 或管道结束时退出.
+
+@Use[{
+  ^TaskItem,
+  ^Reply,
+  ^Request,
+  ^Command,
+  formatList,
+  addTask,
+  completeTask,
+  removeTask,
+  statsText,
+  formatError,
+  parseRequest
+}, "lib/model"];
+@Use[{load, save}, "lib/store"];
+
+@Let[DATA_DIR, JoinPath[GetModuleDirectory[], "tmp"]];
+@Let[DATA_FILE, JoinPath[DATA_DIR, "tasks.txt"]];
+@Let[_, CreateDirectoryAll[DATA_DIR]];
+
+@Def[formatStdioError, [error : StdioError] : string,
+  @Match[error, {
+    (StdioError/NotReadable[], "not readable"),
+    (StdioError/NotWritable[], "not writable"),
+    (StdioError/NotATerminal[], "not a terminal"),
+    (StdioError/RawModeRequired[], "raw mode required"),
+    (StdioError/RawModeHeld[], "raw mode held"),
+    (StdioError/RawModeActive[], "raw mode active"),
+    (StdioError/BrokenPipe[], "broken pipe"),
+    (StdioError/Unavailable[], "unavailable"),
+    (StdioError/Other[message], message)
+  }]];
+
+@Def[handle, [request : Request, tasks : List[TaskItem], path : string] : Pair[List[TaskItem], string],
+  @Match[request, {
+    (Request/ListTasks[], (tasks, formatList[tasks])),
+    (Request/Stats[], (tasks, statsText[tasks])),
+    (Request/AddTask[title, priority], @Block[
+      @Let[(newTasks, id), addTask[tasks, title, priority]],
+      @Match[save[path, newTasks], {
+        (Result/Ok[_], (newTasks, f"added {id}")),
+        (Result/Err[error], (newTasks, formatError[error]))
+      }]
+    ]),
+    (Request/CompleteTask[id], @Block[
+      @Let[newTasks, completeTask[tasks, id]],
+      @Match[save[path, newTasks], {
+        (Result/Ok[_], (newTasks, f"completed {id}")),
+        (Result/Err[error], (newTasks, formatError[error]))
+      }]
+    ]),
+    (Request/RemoveTask[id], @Block[
+      @Let[newTasks, removeTask[tasks, id]],
+      @Match[save[path, newTasks], {
+        (Result/Ok[_], (newTasks, f"removed {id}")),
+        (Result/Err[error], (newTasks, formatError[error]))
+      }]
+    ])
+  }]];
+
+@Def[serve, [tasks : List[TaskItem], path : string, requests : Receiver[Command]] : i64,
+  @Match[@Receive[requests, Option/None[]], {
+    (Result/Ok[message], @Match[message, {
+      (Option/Some[command], @Match[command, {
+        (Command/Call[request, reply], @Block[
+          @Let[(nextTasks, text), handle[request, tasks, path]],
+          @Let[_, @Match[@Send[reply, Reply/Text[text]], {
+            (Result/Ok[_], nil),
+            (Result/Err[_], nil)
+          }]],
+          serve[nextTasks, path, requests]
+        ])
+      }]),
+      (Option/None[], 0)
+    }]),
+    (Result/Err[_error], 0)
+  }]];
+
+@Def[call, [requests : Sender[Command], request : Request] : string,
+  @Block[
+    @Let[(reply_tx : Sender[Reply], reply_rx : Receiver[Reply]), @Channel[]],
+    @Let[_, @Match[@Send[requests, Command/Call[request, reply_tx]], {
+      (Result/Ok[_], nil),
+      (Result/Err[_], nil)
+    }]],
+    @Match[@Receive[reply_rx, Option/Some[1000u64]], {
+      (Result/Ok[message], @Match[message, {
+        (Option/Some[reply], @Match[reply, {
+          (Reply/Text[text], text)
+        }]),
+        (Option/None[], "timeout")
+      }]),
+      (Result/Err[_error], "timeout")
+    }]
+  ]];
+
+@Def[runLoop,
+  [requests : Sender[Command], service : Task[i64], prompt : string] : nil,
+  @Block[
+    Print[prompt],
+    @Match[ReadLineFromStdio[Stdin[]], {
+      (Result/Ok[option], @Match[option, {
+        (Option/Some[line], @If[EqualString[line, "quit"],
+          @Block[
+            @Close[requests],
+            @Let[_, @Join[service]],
+            nil
+          ],
+          @Block[
+            @Match[parseRequest[line], {
+              (Option/Some[request], @Block[
+                @Let[answer, call[requests, request]],
+                Print[f"{answer}\n"],
+                runLoop[requests, service, prompt]
+              ]),
+              (Option/None[], @Block[
+                Print["unknown command\n"],
+                runLoop[requests, service, prompt]
+              ])
+            }]
+          ]]),
+        (Option/None[], @Block[
+          @Close[requests],
+          @Let[_, @Join[service]],
+          nil
+        ])
+      }]),
+      (Result/Err[error], @Block[
+        Print[StringJoin[{formatStdioError[error], "\n"}]],
+        @Close[requests],
+        @Let[_, @Join[service]],
+        nil
+      ])
+    }]
+  ]];
+
+@Main[
+  @Match[load[DATA_FILE], {
+    (Result/Ok[tasks], @Block[
+      @Let[(requests : Sender[Command], incoming : Receiver[Command]), @Channel[]],
+      @Let[service, @Spawn[@Fn[[] : i64, serve[tasks, DATA_FILE, incoming]]]],
+      Print["task service ready\n"],
+      Print["commands: list, stats, add <priority> <title>, done <id>, remove <id>, quit\n"],
+      runLoop[requests, service, "> "],
+      Print["bye\n"]
+    ]),
+    (Result/Err[error], Print[StringJoin[{formatError[error], "\n"}]])
+  }]
+];

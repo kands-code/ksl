@@ -1,0 +1,9 @@
+# 列表折叠的开销.
+#
+# `@ListFold` 每个元素经过一次闭包调用与一次续延回填.
+
+# @result 319999600000
+
+@Let[xs, ListRangeI64[0, 800000, 1u32]];
+@Let[result, @ListFold[xs, @Fn[[x : i64, acc : i64] : i64, AddI64[x, acc]], 0]];
+Print[f"{result}\n"];

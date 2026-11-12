@@ -1,0 +1,64 @@
+# raylib [shapes] example - following eyes.
+#
+# 来源: raylib 6.2 examples/shapes/shapes_following_eyes.c (zlib).
+# 运行: cargo run -p ksl-cli --features raylib -- \
+#   run examples/raylib/shapes/shapes_following_eyes.ksl
+# 鼠标移动眼球, 关闭窗口退出.
+
+@Let[SCREEN_WIDTH, 800i32];
+@Let[SCREEN_HEIGHT, 450i32];
+@Let[SCLERA_LEFT, Vector2/Vec2[300.0f32, 225.0f32]];
+@Let[SCLERA_RIGHT, Vector2/Vec2[500.0f32, 225.0f32]];
+@Let[SCLERA_RADIUS, 80.0f32];
+@Let[IRIS_RADIUS, 24.0f32];
+@Let[RAYWHITE, Color/Rgba[245u8, 245u8, 245u8, 255u8]];
+@Let[LIGHTGRAY, Color/Rgba[200u8, 200u8, 200u8, 255u8]];
+@Let[BROWN, Color/Rgba[127u8, 106u8, 79u8, 255u8]];
+@Let[DARKGREEN, Color/Rgba[0u8, 117u8, 44u8, 255u8]];
+@Let[BLACK, Color/Rgba[0u8, 0u8, 0u8, 255u8]];
+
+# 鼠标在巩膜内时直接使用鼠标位置, 否则把虹膜夹到巩膜边缘.
+@Def[iris_position, [mouse : Vector2, sclera : Vector2] : Vector2,
+  @If[CircleContainsPoint[sclera, SubF32[SCLERA_RADIUS, IRIS_RADIUS], mouse],
+    mouse,
+    @Block[
+      @Let[dx, SubF32[Vector2X[mouse], Vector2X[sclera]]],
+      @Let[dy, SubF32[Vector2Y[mouse], Vector2Y[sclera]]],
+      @Let[angle, ArcTan2F32[dx, dy]],
+      @Let[radius, SubF32[SCLERA_RADIUS, IRIS_RADIUS]],
+      Vector2/Vec2[
+        AddF32[Vector2X[sclera], MulF32[radius, CosF32[angle]]],
+        AddF32[Vector2Y[sclera], MulF32[radius, SinF32[angle]]]
+      ]
+    ]]];
+
+@Def[frame, [] : nil,
+  @If[WindowShouldClose[],
+    nil,
+    @Block[
+      @Let[mouse, GetMousePosition[]],
+      @Let[left, iris_position[mouse, SCLERA_LEFT]],
+      @Let[right, iris_position[mouse, SCLERA_RIGHT]],
+      BeginFrame[],
+      ClearBackground[RAYWHITE],
+      DrawCircle[SCLERA_LEFT, SCLERA_RADIUS, LIGHTGRAY],
+      DrawCircle[left, IRIS_RADIUS, BROWN],
+      DrawCircle[left, 10.0f32, BLACK],
+      DrawCircle[SCLERA_RIGHT, SCLERA_RADIUS, LIGHTGRAY],
+      DrawCircle[right, IRIS_RADIUS, DARKGREEN],
+      DrawCircle[right, 10.0f32, BLACK],
+      DrawFPS[10i32, 10i32],
+      EndFrame[],
+      frame[]
+    ]]];
+
+@Main[
+  @Match[@Window[SCREEN_WIDTH, SCREEN_HEIGHT,
+    "raylib [shapes] example - following eyes", {}, @Block[
+      SetTargetFPS[60i32],
+      frame[]
+    ]], {
+    (Result/Ok[_], nil),
+    (Result/Err[_], Print["无法创建窗口\n"])
+  }]
+];

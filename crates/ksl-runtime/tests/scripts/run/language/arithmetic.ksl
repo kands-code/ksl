@@ -1,0 +1,39 @@
+# 算术: 取整方向, 余数符号, IEEE 754 与取整函数.
+
+@Assert[EqualI64[DivideI64[-7, 2], -4], "向下取整除法向负无穷"];
+@Assert[EqualI64[QuotientI64[-7, 2], -3], "截断除法向零"];
+@Assert[EqualI64[RemainderI64[-7, 2], -1], "余数符号随被除数"];
+@Assert[EqualI64[ModuloI64[-7, 2], 1], "取模符号随除数"];
+@Assert[EqualI64[RemainderI64[-9223372036854775808, -1], 0], "最小值余数"];
+@Assert[EqualI64[ModuloI64[-9223372036854775808, -1], 0], "最小值取模"];
+@Assert[EqualF64[RemainderF64[-7.5, 2.0], -1.5], "浮点余数符号随被除数"];
+@Assert[EqualF64[ModuloF64[-7.5, 2.0], 0.5], "浮点取模符号随除数"];
+
+# f64 遵循 IEEE 754, 不报运行时错误.
+@Assert[GreaterF64[DivideF64[1.0, 0.0], 1.0e300], "除零得无穷"];
+@Assert[IsNaNF64[SqrtF64[-1.0]], "负数开方得 NaN"];
+@Assert[IsInfiniteF64[DivideF64[1.0, 0.0]], "浮点判定识别无穷"];
+@Assert[IsFiniteF64[1.0], "有限值不是 NaN 也不是无穷"];
+
+# 取整: 向零截断, 向上, 向下与银行家舍入.
+@Assert[EqualI64[TruncateF64[-1.5], -1], "向零截断"];
+@Assert[EqualI64[CeilingF64[-1.5], -1], "向上取整"];
+@Assert[EqualI64[FloorF64[-1.5], -2], "向下取整"];
+@Assert[EqualI64[RoundF64[0.5], 0], "平局取偶 0.5"];
+@Assert[EqualI64[RoundF64[2.5], 2], "平局取偶 2.5"];
+
+# 幂, 对数与三角函数. ArcTan2F64 的参数顺序为 x, y.
+@Assert[EqualF64[PowerF64[2.0, 10.0], 1024.0], "幂运算"];
+@Assert[EqualF64[ArcTan2F64[1.0, 0.0], 0.0], "ArcTan2F64 参数顺序为 x, y"];
+@Assert[EqualF64[LogBaseF64[3.0, 81.0], 4.0], "任意底对数"];
+@Assert[Not[EqualF64[LnF64[-1.0], LnF64[-1.0]]], "负数对数得 NaN"];
+
+# 最值, 符号, 夹取与整数幂.
+@Assert[EqualI64[MinI64[3, 5], 3], "最小值"];
+@Assert[EqualU64[MaxU64[3u64, 5u64], 5u64], "最大值"];
+@Assert[EqualF64[MinF64[SqrtF64[-1.0], 2.0], 2.0], "浮点最值忽略 NaN"];
+@Assert[EqualF64[SignF64[-0.0], -1.0], "负零符号"];
+@Assert[EqualI64[ClampI64[10, 0, 5], 5], "夹取上界"];
+@Assert[IsNaNF64[ClampF64[SqrtF64[-1.0], 0.0, 1.0]], "夹取保留 NaN"];
+@Assert[EqualI64[PowerI64[2, 10u32], 1024], "整数幂"];
+@Assert[EqualF64[PiF64[], 3.141592653589793], "f64 圆周率"];

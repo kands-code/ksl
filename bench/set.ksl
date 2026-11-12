@@ -1,0 +1,18 @@
+# 集合构造与成员判断的开销.
+#
+# 从 100000 个元素构造集合, 再将全部元素查询三轮.
+
+# @result 300000
+
+@Def[scan, [i : i64, n : i64, s : Set[i64], acc : i64] : i64,
+  @If[GreaterOrEqualI64[i, n], acc,
+    scan[AddI64[i, 1], n, s, AddI64[acc, @If[@SetHas[s, i], 1, 0]]]]];
+
+@Def[rounds, [left : i64, s : Set[i64], acc : i64] : i64,
+  @If[LessOrEqualI64[left, 0], acc,
+    rounds[SubI64[left, 1], s, scan[0, 100000, s, acc]]]];
+
+@Let[xs, ListRangeI64[0, 100000, 1u32]];
+@Let[s, @SetFromList[xs]];
+@Let[result, rounds[3, s, 0]];
+Print[f"{result}\n"];

@@ -1,0 +1,32 @@
+# 漂移测试本地语料: 任务, Channel 与原始模式.
+
+@Data[Counter, {Add[i64], Query[Sender[i64]]}];
+
+@Def[serveCounter, [total : i64, requests : Receiver[Counter]] : i64,
+  @Match[@Receive[requests, Option/None[]], {
+    (Result/Ok[message], @Match[message, {
+      (Option/Some[request], @Match[request, {
+        (Counter/Add[n], serveCounter[AddI64[total, n], requests]),
+        (Counter/Query[reply], @Block[
+          @Let[_, @Send[reply, total]],
+          serveCounter[total, requests]
+        ])
+      }]),
+      (Option/None[], total)
+    }]),
+    (Result/Err[_error], total)
+  }]];
+
+@Main[
+  @Let[(requests : Sender[Counter], incoming : Receiver[Counter]), @Channel[]],
+  @Let[server, @Spawn[@Fn[[] : i64, serveCounter[0, incoming]]]],
+  @Let[_, @Send[requests, Counter/Add[1]]],
+  @Let[_, @Close[requests]],
+  @Let[_, @Join[server]],
+  @Let[_, @Detach[server]],
+  @Let[_, @Cancel[server]],
+  @Let[_, @SetTimer[requests, Counter/Add[1], 10u64]],
+  @Let[_, @CancelTimer[1u64]],
+  @Let[_, @Sleep[1u64]],
+  @Let[_, @WithRawMode[Stdin[], nil]]
+];

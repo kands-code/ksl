@@ -1,0 +1,65 @@
+# 纯文本点对点聊天入口: 一端监听, 另一端连接.
+#
+# 两个终端:
+#   cargo run -p ksl-cli -- run main.ksl -- listen 9000 alice
+#   cargo run -p ksl-cli -- run main.ksl -- connect 9000 bob
+#
+# 昵称随命令行给出, 握手时双方各发一行昵称.
+# Enter 发送; Ctrl-C 离开, 空行 Ctrl-D 离开.
+# 需要标准输入与标准输出都是终端.
+# 本示例只使用回环地址, 明文传输.
+
+@Use[{usage, handshake, runChat}, "lib/chat"];
+
+@Main[
+    @Let[args, Args[]],
+    @If[LessU64[@ListLength[args], 3u64],
+      Print[f"{usage}\n"],
+      @Block[
+        @If[Not[And[IsTerminal[Stdin[]], IsTerminal[Stdout[]]]],
+          @Block[
+            Print["p2p_chat 需要标准输入与标准输出都是终端\n"],
+            @Exit[2u8]
+          ],
+          nil],
+        @Let[command, @ListGet[args, 0u64]],
+        @Let[port, @Match[ParseU64[@ListGet[args, 1u64]], {
+          (/Ok[value], value),
+          (/Err[_error], @Exit[2u8])
+        }]],
+        @Let[nick, @ListGet[args, 2u64]],
+        @Which[
+          {(EqualString[command, "listen"],
+            @Match[ListenTcp["127.0.0.1", port], {
+              (/Ok[listener], @Match[AcceptTcp[listener, 60000u64], {
+                (/Ok[socket], @Block[
+                  CloseTcpListener[listener],
+                  @Match[handshake[socket, nick], {
+                    (/Ok[peer], runChat[socket, nick, peer]),
+                    (/Err[reason], @Block[
+                      CloseSocket[socket],
+                      Print[f"{reason}\n"]
+                    ])
+                  }]
+                ]),
+                (/Err[_error], Print["等待连接失败\n"])
+              }]),
+              (/Err[_error], Print["监听失败\n"])
+            }]),
+           (EqualString[command, "connect"],
+            @Match[ConnectTcp["127.0.0.1", port, 5000u64], {
+              (/Ok[socket], @Match[handshake[socket, nick], {
+                (/Ok[peer], runChat[socket, nick, peer]),
+                (/Err[reason], @Block[
+                  CloseSocket[socket],
+                  Print[f"{reason}\n"]
+                ])
+              }]),
+              (/Err[_error], Print["连接失败\n"])
+            }])},
+          Print[f"{usage}\n"]
+        ]
+      ]
+    ]
+  ]
+

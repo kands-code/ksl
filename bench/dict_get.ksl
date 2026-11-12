@@ -1,0 +1,20 @@
+# 字典读取的开销.
+#
+# 写入 100000 个键后, 将全部键读取两轮.
+
+# @result 10000100000
+
+@Def[build, [n : i64, acc : Dict[i64, i64]] : Dict[i64, i64],
+  @If[LessOrEqualI64[n, 0], acc, build[SubI64[n, 1], @DictPut[acc, n, n]]]];
+
+@Def[scan, [n : i64, d : Dict[i64, i64], acc : i64] : i64,
+  @If[LessOrEqualI64[n, 0], acc,
+    scan[SubI64[n, 1], d, AddI64[acc, @DictGet[d, n, 0]]]]];
+
+@Def[rounds, [left : i64, d : Dict[i64, i64], acc : i64] : i64,
+  @If[LessOrEqualI64[left, 0], acc,
+    rounds[SubI64[left, 1], d, scan[100000, d, acc]]]];
+
+@Let[d, build[100000, @Dict[]]];
+@Let[result, rounds[2, d, 0]];
+Print[f"{result}\n"];

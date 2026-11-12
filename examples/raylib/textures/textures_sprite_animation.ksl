@@ -1,0 +1,116 @@
+# raylib [textures] example - sprite animation.
+#
+# 来源: raylib 6.2 examples/textures/textures_sprite_animation.c (zlib).
+# 运行: cargo run -p ksl-cli --features raylib -- \
+#   run examples/raylib/textures/textures_sprite_animation.ksl
+# 左右键调整帧速度, 关闭窗口退出.
+# scarfy.png 为 CC BY-NC 4.0, 见 ../resources/NOTICE.md.
+
+@Data[SpriteState, {
+  State[i32, i32, i32]
+}];
+
+@Let[SCREEN_WIDTH, 800i32];
+@Let[SCREEN_HEIGHT, 450i32];
+@Let[MAX_FRAME_SPEED, 15i32];
+@Let[MIN_FRAME_SPEED, 1i32];
+@Let[RAYWHITE, Color/Rgba[245u8, 245u8, 245u8, 255u8]];
+@Let[LIME, Color/Rgba[0u8, 158u8, 47u8, 255u8]];
+@Let[RED, Color/Rgba[230u8, 41u8, 55u8, 255u8]];
+@Let[MAROON, Color/Rgba[190u8, 33u8, 55u8, 255u8]];
+@Let[DARKGRAY, Color/Rgba[80u8, 80u8, 80u8, 255u8]];
+@Let[GRAY, Color/Rgba[130u8, 130u8, 130u8, 255u8]];
+@Let[WHITE, Color/Rgba[255u8, 255u8, 255u8, 255u8]];
+@Let[TEXTURE_PATH,
+  JoinPath[GetModuleDirectory[], "../resources/textures/scarfy.png"]];
+
+@Def[draw_speed_bars, [index : i32, frames_speed : i32] : nil,
+  @If[GreaterOrEqualI32[index, MAX_FRAME_SPEED],
+    nil,
+    @Block[
+      @Let[x, AddI32[250i32, MulI32[21i32, index]]],
+      @If[LessI32[index, frames_speed],
+        DrawRectangle[Rectangle/Rect[I32ToF32[x], 205.0f32, 20.0f32, 20.0f32],
+          RED],
+        nil],
+      DrawRectangleLines[Rectangle/Rect[I32ToF32[x], 205.0f32, 20.0f32, 20.0f32],
+        1.0f32, MAROON],
+      draw_speed_bars[AddI32[index, 1i32], frames_speed]
+    ]]];
+
+@Def[frame, [texture : Texture, state : SpriteState] : nil,
+  @If[WindowShouldClose[],
+    nil,
+    @Block[
+      @Let[frames_counter, @DataGet[state, 0u8]],
+      @Let[current_frame, @DataGet[state, 1u8]],
+      @Let[frames_speed, @DataGet[state, 2u8]],
+
+      @Let[next_counter, AddI32[frames_counter, 1i32]],
+      @Let[advance,
+        GreaterOrEqualI32[next_counter, QuotientI32[60i32, frames_speed]]],
+      @Let[next_frame,
+        @If[advance,
+          @If[GreaterOrEqualI32[current_frame, 5i32], 0i32,
+            AddI32[current_frame, 1i32]],
+          current_frame]],
+      @Let[next_counter2, @If[advance, 0i32, next_counter]],
+
+      @Let[after_keys,
+        @If[IsKeyPressed[Key/Right[]],
+          AddI32[frames_speed, 1i32],
+          @If[IsKeyPressed[Key/Left[]], SubI32[frames_speed, 1i32], frames_speed]]],
+      @Let[next_speed,
+        @If[GreaterI32[after_keys, MAX_FRAME_SPEED],
+          MAX_FRAME_SPEED,
+          @If[LessI32[after_keys, MIN_FRAME_SPEED], MIN_FRAME_SPEED, after_keys]]],
+
+      @Let[texture_width, I32ToF32[TextureWidth[texture]]],
+      @Let[texture_height, I32ToF32[TextureHeight[texture]]],
+      @Let[frame_width, DivideF32[texture_width, 6.0f32]],
+      @Let[frame_x, MulF32[I32ToF32[next_frame], frame_width]],
+      @Let[source,
+        Rectangle/Rect[frame_x, 0.0f32, frame_width, texture_height]],
+      @Let[dest,
+        Rectangle/Rect[350.0f32, 280.0f32, frame_width, texture_height]],
+
+      BeginFrame[],
+      ClearBackground[RAYWHITE],
+      DrawTexture[texture, Vector2/Vec2[15.0f32, 40.0f32], WHITE],
+      DrawRectangleLines[Rectangle/Rect[15.0f32, 40.0f32, texture_width,
+        texture_height], 1.0f32, LIME],
+      DrawRectangleLines[Rectangle/Rect[AddF32[15.0f32, frame_x], 40.0f32,
+        frame_width, texture_height], 1.0f32, RED],
+
+      DrawText["FRAME SPEED: ", 165i32, 210i32, 10i32, DARKGRAY],
+      DrawText[StringJoin[{StringPadStart[f"{next_speed}", 2u64, '0'], " FPS"}],
+        575i32, 210i32, 10i32, DARKGRAY],
+      DrawText["PRESS RIGHT/LEFT KEYS to CHANGE SPEED!", 290i32, 240i32, 10i32,
+        DARKGRAY],
+
+      draw_speed_bars[0i32, next_speed],
+
+      DrawTextureRegion[texture, source, dest, Vector2/Vec2[0.0f32, 0.0f32],
+        0.0f32, WHITE],
+      DrawText["(c) Scarfy sprite by Eiden Marsal", 600i32, 430i32, 10i32, GRAY],
+
+      EndFrame[],
+      frame[texture, SpriteState/State[next_counter2, next_frame, next_speed]]
+    ]]];
+
+@Main[
+  @Match[@Window[SCREEN_WIDTH, SCREEN_HEIGHT,
+    "raylib [textures] example - sprite animation", {}, @Block[
+      SetTargetFPS[60i32],
+      @Let[texture,
+        @Match[LoadTexture[TEXTURE_PATH], {
+          (Result/Ok[value], value),
+          (Result/Err[_], @Panic["加载 scarfy.png 失败"])
+        }]],
+      frame[texture, SpriteState/State[0i32, 0i32, 8i32]],
+      UnloadTexture[texture]
+    ]], {
+    (Result/Ok[_], nil),
+    (Result/Err[_], Print["无法创建窗口\n"])
+  }]
+];

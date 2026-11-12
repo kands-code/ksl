@@ -1,0 +1,214 @@
+# raylib [shaders] example - julia set.
+#
+# 来源: raylib 6.2 examples/shaders/shaders_julia_set.c (zlib).
+# 运行: cargo run -p ksl-cli --features raylib -- \
+#   run examples/raylib/shaders/shaders_julia_set.ksl
+# 鼠标左右键缩放与移动, 1-6 切换参数, R 重置, SPACE 暂停, 左右键调速, F1 切换提示.
+# 关闭窗口退出.
+
+@Data[JuliaState, {
+  State[Vector2, Vector2, f32, i32, bool]
+}];
+
+@Let[SCREEN_WIDTH, 1000i32];
+@Let[SCREEN_HEIGHT, 650i32];
+@Let[HEADER_HEIGHT, 160i32];
+@Let[CANVAS_WIDTH, 800i32];
+@Let[CANVAS_HEIGHT, 450i32];
+@Let[CANVAS_X, QuotientI32[SubI32[SCREEN_WIDTH, CANVAS_WIDTH], 2i32]];
+@Let[CANVAS_Y, HEADER_HEIGHT];
+@Let[ZOOM_SPEED, 1.01f32];
+@Let[INV_ZOOM_SPEED, DivideF32[1.0f32, ZOOM_SPEED]];
+@Let[OFFSET_SPEED_MUL, 2.0f32];
+@Let[STARTING_ZOOM, 0.6f32];
+@Let[BLACK, Color/Rgba[0u8, 0u8, 0u8, 255u8]];
+@Let[RAYWHITE, Color/Rgba[245u8, 245u8, 245u8, 255u8]];
+@Let[WHITE, Color/Rgba[255u8, 255u8, 255u8, 255u8]];
+@Let[SEPARATOR, Color/Rgba[60u8, 60u8, 60u8, 255u8]];
+@Let[SHADER_PATH,
+  JoinPath[GetModuleDirectory[], "../resources/shaders/julia_set.fs"]];
+
+@Let[POINTS, {
+  Vector2/Vec2[-0.348827f32, 0.607167f32],
+  Vector2/Vec2[-0.786268f32, 0.169728f32],
+  Vector2/Vec2[-0.8f32, 0.156f32],
+  Vector2/Vec2[0.285f32, 0.0f32],
+  Vector2/Vec2[-0.835f32, -0.2321f32],
+  Vector2/Vec2[-0.70176f32, -0.3842f32]
+}];
+
+@Def[select_point, [state : JuliaState] : Vector2,
+  @Block[
+    @Let[current, @DataGet[state, 0u8]],
+    @If[IsKeyPressed[Key/One[]],
+      @ListGet[POINTS, 0u64],
+      @If[IsKeyPressed[Key/Two[]],
+        @ListGet[POINTS, 1u64],
+        @If[IsKeyPressed[Key/Three[]],
+          @ListGet[POINTS, 2u64],
+          @If[IsKeyPressed[Key/Four[]],
+            @ListGet[POINTS, 3u64],
+            @If[IsKeyPressed[Key/Five[]],
+              @ListGet[POINTS, 4u64],
+              @If[IsKeyPressed[Key/Six[]],
+                @ListGet[POINTS, 5u64],
+                current]]]]]]
+  ]];
+
+@Def[adjust_speed, [speed : i32] : i32,
+  @If[IsKeyPressed[Key/Space[]],
+    0i32,
+    @If[IsKeyPressed[Key/Right[]],
+      AddI32[speed, 1i32],
+      @If[IsKeyPressed[Key/Left[]], SubI32[speed, 1i32], speed]]]];
+
+@Def[offset_velocity, [mouse : Vector2, zoom : f32] : Vector2,
+  Vector2/Vec2[
+    DivideF32[
+      MulF32[
+        SubF32[
+          DivideF32[
+            SubF32[Vector2X[mouse], I32ToF32[CANVAS_X]],
+            I32ToF32[CANVAS_WIDTH]
+          ],
+          0.5f32
+        ],
+        OFFSET_SPEED_MUL
+      ],
+      zoom
+    ],
+    DivideF32[
+      MulF32[
+        SubF32[
+          DivideF32[
+            SubF32[Vector2Y[mouse], I32ToF32[CANVAS_Y]],
+            I32ToF32[CANVAS_HEIGHT]
+          ],
+          0.5f32
+        ],
+        OFFSET_SPEED_MUL
+      ],
+      zoom
+    ]
+  ]];
+
+@Def[update, [state : JuliaState, delta : f32] : JuliaState,
+  @Block[
+    @Let[c, select_point[state]],
+    @Let[offset, @DataGet[state, 1u8]],
+    @Let[zoom, @DataGet[state, 2u8]],
+    @Let[speed, adjust_speed[@DataGet[state, 3u8]]],
+    @Let[show,
+      @If[IsKeyPressed[Key/F1[]], Not[@DataGet[state, 4u8]],
+        @DataGet[state, 4u8]]],
+    @Let[reset, IsKeyPressed[Key/R[]]],
+    @Let[base_zoom, @If[reset, STARTING_ZOOM, zoom]],
+    @Let[base_offset,
+      @If[reset, Vector2/Vec2[0.0f32, 0.0f32], offset]],
+    @Let[mouse_down,
+      Or[IsMouseButtonDown[MouseButton/Left[]],
+        IsMouseButtonDown[MouseButton/Right[]]]],
+    @Let[next_zoom,
+      @If[mouse_down,
+        MulF32[base_zoom,
+          @If[IsMouseButtonDown[MouseButton/Left[]], ZOOM_SPEED, INV_ZOOM_SPEED]],
+        base_zoom]],
+    @Let[next_offset,
+      @If[mouse_down,
+        @Block[
+          @Let[velocity, offset_velocity[GetMousePosition[], next_zoom]],
+          Vector2Add[base_offset, Vector2Scale[velocity, delta]]
+        ],
+        base_offset]],
+    @Let[dc, MulF32[MulF32[delta, I32ToF32[speed]], 0.0005f32]],
+    @Let[next_c,
+      Vector2/Vec2[AddF32[Vector2X[c], dc], AddF32[Vector2Y[c], dc]]],
+    JuliaState/State[next_c, next_offset, next_zoom, speed, show]
+  ]];
+
+@Def[frame, [shader : Shader, target : RenderTexture, state : JuliaState] : nil,
+  @If[WindowShouldClose[],
+    nil,
+    @Block[
+      @Let[next_state, update[state, GetFrameTime[]]],
+      @Let[c, @DataGet[next_state, 0u8]],
+      @Let[offset, @DataGet[next_state, 1u8]],
+      @Let[zoom, @DataGet[next_state, 2u8]],
+      @Let[show, @DataGet[next_state, 4u8]],
+
+      SetShaderValue[shader, "c", ShaderValue/Vec2[Vector2X[c], Vector2Y[c]]],
+      SetShaderValue[shader, "zoom", ShaderValue/Float[zoom]],
+      SetShaderValue[shader, "offset",
+        ShaderValue/Vec2[Vector2X[offset], Vector2Y[offset]]],
+
+      BeginFrame[],
+      BeginRenderTexture[target],
+      ClearBackground[BLACK],
+      DrawRectangle[Rectangle/Rect[0.0f32, 0.0f32, I32ToF32[CANVAS_WIDTH],
+        I32ToF32[CANVAS_HEIGHT]], BLACK],
+      EndRenderTexture[],
+
+      ClearBackground[BLACK],
+      BeginShaderMode[shader],
+      DrawRenderTexture[target, Vector2/Vec2[I32ToF32[CANVAS_X],
+        I32ToF32[CANVAS_Y]], WHITE],
+      EndShaderMode[],
+
+      DrawRectangle[Rectangle/Rect[0.0f32, 0.0f32, I32ToF32[SCREEN_WIDTH],
+        I32ToF32[HEADER_HEIGHT]], BLACK],
+      DrawLine[
+        Vector2/Vec2[0.0f32, SubF32[I32ToF32[HEADER_HEIGHT], 1.0f32]],
+        Vector2/Vec2[I32ToF32[SCREEN_WIDTH],
+          SubF32[I32ToF32[HEADER_HEIGHT], 1.0f32]],
+        1.0f32, SEPARATOR],
+      @If[show,
+        @Block[
+          DrawText["Press Mouse buttons right/left to zoom in/out and move",
+            20i32, 18i32, 18i32, RAYWHITE],
+          DrawText["Press KEY_F1 to toggle these controls", 20i32, 42i32, 18i32,
+            RAYWHITE],
+          DrawText["Press KEYS [1 - 6] to change point of interest", 20i32, 66i32,
+            18i32, RAYWHITE],
+          DrawText["Press KEY_LEFT | KEY_RIGHT to change speed", 20i32, 90i32,
+            18i32, RAYWHITE],
+          DrawText["Press KEY_SPACE to stop movement animation", 20i32, 114i32,
+            18i32, RAYWHITE],
+          DrawText["Press KEY_R to recenter the camera", 20i32, 138i32, 18i32,
+            RAYWHITE]
+        ],
+        DrawText["Press KEY_F1 to show controls", 20i32, 18i32, 18i32,
+          RAYWHITE]],
+
+      EndFrame[],
+      frame[shader, target, next_state]
+    ]]];
+
+@Main[
+  @Match[@Window[SCREEN_WIDTH, SCREEN_HEIGHT,
+    "raylib [shaders] example - julia set", {}, @Block[
+      SetTargetFPS[60i32],
+      @Let[shader,
+        @Match[LoadShaderFromFragment[SHADER_PATH], {
+          (Result/Ok[value], value),
+          (Result/Err[_], @Panic["加载 julia_set.fs 失败"])
+        }]],
+      @Let[target,
+        @Match[LoadRenderTexture[CANVAS_WIDTH, CANVAS_HEIGHT], {
+          (Result/Ok[value], value),
+          (Result/Err[_], @Panic["创建渲染纹理失败"])
+        }]],
+      frame[shader, target,
+        JuliaState/State[
+          Vector2/Vec2[-0.348827f32, 0.607167f32],
+          Vector2/Vec2[0.0f32, 0.0f32],
+          STARTING_ZOOM,
+          0i32,
+          true
+        ]],
+      UnloadRenderTexture[target],
+      UnloadShader[shader]
+    ]], {
+    (Result/Ok[_], nil),
+    (Result/Err[_], Print["无法创建窗口\n"])
+  }]
+];

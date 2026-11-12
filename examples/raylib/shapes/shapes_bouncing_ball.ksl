@@ -1,0 +1,106 @@
+# raylib [shapes] example - bouncing ball.
+#
+# 来源: raylib 6.2 examples/shapes/shapes_bouncing_ball.c (zlib).
+# 运行: cargo run -p ksl-cli --features raylib -- \
+#   run examples/raylib/shapes/shapes_bouncing_ball.ksl
+# SPACE 暂停, G 切换重力. 关闭窗口退出.
+# 官方示例的 MSAA 未移植, 其余行为一致.
+
+@Data[BallState, {
+  State[Vector2, Vector2, bool, bool, i32]
+}];
+
+@Let[SCREEN_WIDTH, 800i32];
+@Let[SCREEN_HEIGHT, 450i32];
+@Let[BALL_RADIUS, 20.0f32];
+@Let[GRAVITY, 0.2f32];
+@Let[RAYWHITE, Color/Rgba[245u8, 245u8, 245u8, 255u8]];
+@Let[LIGHTGRAY, Color/Rgba[200u8, 200u8, 200u8, 255u8]];
+@Let[DARKGREEN, Color/Rgba[0u8, 117u8, 44u8, 255u8]];
+@Let[RED, Color/Rgba[230u8, 41u8, 55u8, 255u8]];
+@Let[GRAY, Color/Rgba[130u8, 130u8, 130u8, 255u8]];
+@Let[MAROON, Color/Rgba[190u8, 33u8, 55u8, 255u8]];
+
+# 返回新的位置与速度.
+@Def[bounce, [position : Vector2, speed : Vector2, use_gravity : bool]
+  : Pair[Vector2, Vector2],
+  @Block[
+    @Let[moved, Vector2Add[position, speed]],
+    @Let[with_gravity, Vector2/Vec2[Vector2X[speed],
+      @If[use_gravity, AddF32[Vector2Y[speed], GRAVITY], Vector2Y[speed]]]],
+    @Let[bounced_x, @If[
+      Or[
+        GreaterOrEqualF32[Vector2X[moved], SubF32[I32ToF32[SCREEN_WIDTH], BALL_RADIUS]],
+        LessOrEqualF32[Vector2X[moved], BALL_RADIUS]
+      ],
+      Vector2/Vec2[NegF32[Vector2X[with_gravity]], Vector2Y[with_gravity]],
+      with_gravity]],
+    @Let[bounced_y, @If[
+      Or[
+        GreaterOrEqualF32[Vector2Y[moved], SubF32[I32ToF32[SCREEN_HEIGHT], BALL_RADIUS]],
+        LessOrEqualF32[Vector2Y[moved], BALL_RADIUS]
+      ],
+      Vector2/Vec2[Vector2X[bounced_x], MulF32[Vector2Y[bounced_x], -0.95f32]],
+      bounced_x]],
+    (moved, bounced_y)
+  ]];
+
+@Def[frame, [state : BallState] : nil,
+  @If[WindowShouldClose[],
+    nil,
+    @Block[
+      @Let[position, @DataGet[state, 0u8]],
+      @Let[speed, @DataGet[state, 1u8]],
+      @Let[use_gravity, @DataGet[state, 2u8]],
+      @Let[paused, @DataGet[state, 3u8]],
+      @Let[frames, @DataGet[state, 4u8]],
+      @Let[next_gravity,
+        @If[IsKeyPressed[Key/G[]], Not[use_gravity], use_gravity]],
+      @Let[next_paused,
+        @If[IsKeyPressed[Key/Space[]], Not[paused], paused]],
+      @Let[next_state,
+        @If[next_paused,
+          BallState/State[position, speed, next_gravity, next_paused,
+            AddI32[frames, 1i32]],
+          @Block[
+            @Let[motion, bounce[position, speed, next_gravity]],
+            BallState/State[@Fst[motion], @Snd[motion], next_gravity, next_paused,
+              frames]
+          ]]],
+      BeginFrame[],
+      ClearBackground[RAYWHITE],
+      DrawCircle[@DataGet[next_state, 0u8], BALL_RADIUS, MAROON],
+      DrawText["PRESS SPACE to PAUSE BALL MOVEMENT", 10i32,
+        SubI32[SCREEN_HEIGHT, 25i32], 20i32, LIGHTGRAY],
+      DrawFPS[10i32, 10i32],
+      @If[next_gravity,
+        DrawText["GRAVITY: ON (Press G to disable)", 10i32,
+          SubI32[SCREEN_HEIGHT, 50i32], 20i32, DARKGREEN],
+        DrawText["GRAVITY: OFF (Press G to enable)", 10i32,
+          SubI32[SCREEN_HEIGHT, 50i32], 20i32, RED]],
+      @If[
+        And[next_paused,
+          Not[EqualI32[ModuloI32[QuotientI32[@DataGet[next_state, 4u8], 30i32],
+            2i32], 0i32]]],
+        DrawText["PAUSED", 350i32, 200i32, 30i32, GRAY],
+        nil],
+      EndFrame[],
+      frame[next_state]
+    ]]];
+
+@Main[
+  @Match[@Window[SCREEN_WIDTH, SCREEN_HEIGHT,
+    "raylib [shapes] example - bouncing ball", {}, @Block[
+      SetTargetFPS[60i32],
+      frame[BallState/State[
+        Vector2/Vec2[400.0f32, 225.0f32],
+        Vector2/Vec2[5.0f32, 4.0f32],
+        true,
+        false,
+        0i32
+      ]]
+    ]], {
+    (Result/Ok[_], nil),
+    (Result/Err[_], Print["无法创建窗口\n"])
+  }]
+];

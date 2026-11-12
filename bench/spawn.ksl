@@ -1,0 +1,19 @@
+# 任务创建与 Join 的开销.
+#
+# 逐个创建并等待 80000 个返回常量的任务.
+
+# @result 80000
+
+@Def[loop, [n : i64, acc : i64] : i64,
+  @If[LessOrEqualI64[n, 0], acc,
+    @Block[
+      @Let[task, @Spawn[@Fn[[] : i64, 1]]],
+      @Let[value, @Match[@Join[task], {
+        (Result/Ok[value], value),
+        (Result/Err[_reason], 0)
+      }]],
+      loop[SubI64[n, 1], AddI64[acc, value]]
+    ]]];
+
+@Let[result, loop[80000, 0]];
+Print[f"{result}\n"]

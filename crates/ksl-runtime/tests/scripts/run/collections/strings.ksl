@@ -1,0 +1,65 @@
+# 字符串操作与字符判定.
+
+@Assert[
+  EqualString[StringJoin[@ListRiffle[StringSplit["a,b,,c", ","], "|", 1u64]], "a|b||c"],
+  "按分隔符切分"
+];
+@Assert[EqualString[StringJoin[StringSplit["abc", ""]], "abc"], "空分隔符返回原串"];
+@Assert[
+  EqualString[StringJoin[@ListRiffle[StringLines["a\r\nb\n"], "/", 1u64]], "a/b"],
+  "按行切分"
+];
+@Assert[EqualU64[@ListLength[StringLines[""]], 0u64], "空串分行"];
+@Assert[
+  EqualString[StringJoin[@ListRiffle[StringWords["  a\tb c "], "-", 1u64]], "a-b-c"],
+  "按空白切词"
+];
+
+@Assert[EqualString[StringTrim[" \t x \n"], "x"], "去除两端空白"];
+@Assert[EqualString[StringUppercase["Straße"], "STRASSE"], "完整 Unicode 大写"];
+@Assert[EqualString[StringLowercase["ÄÖÜ"], "äöü"], "小写转换"];
+@Assert[EqualBool[StringStartsWith["hello", "he"], true], "前缀判定"];
+@Assert[EqualBool[StringContains["hello", "ell"], true], "包含判定"];
+@Assert[
+  EqualU64[@OptionGet[StringIndexOf["héllo", "llo"], 99u64], 2u64],
+  "子串下标按标量计数"
+];
+@Assert[EqualU64[@OptionGet[StringIndexOf["abc", ""], 99u64], 0u64], "空子串下标"];
+@Assert[EqualString[StringReplace["a.b.c", ".", "-"], "a-b.c"], "替换第一处"];
+@Assert[EqualString[StringReplaceAll["a.b.c", ".", "-"], "a-b-c"], "替换全部"];
+@Assert[EqualString[StringReplaceAll["a*b", "*", "$1"], "a$1b"], "替换串按字面处理"];
+
+@Assert[LessString["a", "b"], "字符串按标量序比较"];
+@Assert[GreaterString["é", "e"], "非 ASCII 标量序"];
+@Assert[Not[GreaterOrEqualString["a", "b"]], "字符串大于等于为假"];
+
+@Assert[EqualString[StringRepeat["ab", 3u64], "ababab"], "重复拼接"];
+@Assert[EqualString[StringPadStart["7", 3u64, '0'], "007"], "左填充"];
+@Assert[EqualString[StringPadEnd["7", 3u64, '0'], "700"], "右填充"];
+@Assert[EqualString[StringPadStart["中", 3u64, '。'], "。。中"], "按字符填充"];
+@Assert[
+  @Match[StringSplitOnce["a=b=c", "="], {
+    (/Some[pair], EqualString[@Snd[pair], "b=c"]),
+    (/None[], false)
+  }],
+  "只拆第一处"
+];
+@Assert[EqualChar[@OptionGet[StringCharAt["abc", 1u64], '?'], 'b'], "按下标取字符"];
+
+@Assert[EqualString[StringJoin[{"a", "b", "c"}], "abc"], "字符串拼接"];
+@Assert[EqualString[StringSlice["abc", 1u64, 3u64], "bc"], "按字符取子串"];
+@Assert[EqualString[StringSlice["héllo", 1u64, 3u64], "él"], "按字符而非字节切分"];
+@Assert[EqualString[CharsToString[StringToChars["abc"]], "abc"], "字符往返"];
+@Assert[EqualU64[StringLength["hé😀"], 3u64], "按 Unicode 标量计长"];
+@Assert[
+  EqualString[@Match[DecodeUtf8[EncodeUtf8["hé"]], { (/Ok[s], s), (/Err[_], "") }], "hé"],
+  "UTF-8 往返"
+];
+
+# 字符判定: 保留普通字符与非 ASCII 分支.
+@Assert[IsWhitespace['　'], "表意空格是 Unicode 空白"];
+@Assert[IsLetter['中'], "汉字是字母"];
+@Assert[IsUppercase['Ä'], "Ä 是大写"];
+@Assert[IsAlphanumeric['٣'], "Unicode 数字是字母数字"];
+@Assert[EqualU32[CharToU32['😀'], 128512u32], "非 BMP 标量值"];
+@Assert[EqualChar[U32ToChar[97u32], 'a'], "u32 转 char"];

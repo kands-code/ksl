@@ -1,0 +1,207 @@
+# 聊天协议与任务: 对端事件, 终端输入与协调者.
+#
+# 终端输入由独立任务持有原始模式逐键读取, 按键事件写入 Channel;
+# 协调者维护未发送的输入行, 收到对端消息时先清行再重绘.
+# 输入行只支持末尾追加与退格; Enter 发送, Ctrl-C 或空行 Ctrl-D 离开.
+#
+# 握手: 双方各发一行昵称, 收到对端昵称后才开始聊天.
+
+@Data[Event, {
+  InputReady[],
+  InputError[string],
+  InputKey[KeyEvent],
+  PeerLine[string],
+  PeerEof[],
+  PeerError[SocketError]
+}];
+
+@Let[usage, "usage: main.ksl -- listen <port> <nick> | connect <port> <nick>"];
+
+# 发送本端昵称并读取对端昵称. 成功返回对端昵称, 失败返回错误说明.
+@Def[handshake, [socket : Socket, nick : string] : Result[string, string],
+  @Match[WriteLineToSocket[socket, nick, 30000u64], {
+    (Result/Ok[_], @Match[ReadLineFromSocket[socket, 1024u64, 5000u64], {
+      (Result/Ok[line], @Match[line, {
+        (Option/Some[peer], Result/Ok[peer]),
+        (Option/None[], Result/Err["对端没有发送昵称"])
+      }]),
+      (Result/Err[_error], Result/Err["读取昵称失败"])
+    }]),
+    (Result/Err[_error], Result/Err["发送昵称失败"])
+  }]];
+
+# 本端输入提示符; 昵称左对齐到 8 列, 便于两端对齐.
+@Def[prompt, [nick : string] : string,
+  StringJoin[{StringPadStart[nick, 8u64, ' '], "> "}]];
+
+# 清掉当前输入行并重绘提示符与未发送内容.
+@Def[renderPrompt, [local : string, buffer : string] : nil,
+  Print[StringJoin[{"\r\u{1b}[K", prompt[local], buffer}]]];
+
+# 在输入行上方写一行消息, 再重绘输入行.
+@Def[showLine, [local : string, line : string, buffer : string] : nil,
+  Print[StringJoin[{"\r\u{1b}[K", line, "\r\n", prompt[local], buffer}]]];
+
+# 清掉输入行并写最后一行消息, 不再重绘.
+@Def[showFinal, [line : string] : nil,
+  Print[StringJoin[{"\r\u{1b}[K", line, "\r\n"}]]];
+
+@Def[appendChar, [text : string, value : char] : string,
+  StringJoin[{text, CharsToString[{value}]}]];
+
+@Def[dropLastChar, [text : string] : string,
+  @Block[
+    @Let[length, StringLength[text]],
+    @If[EqualU64[length, 0u64],
+      text,
+      StringSlice[text, 0u64, SubU64[length, 1u64]]]
+  ]];
+
+@Def[sendEvent, [events : Sender[Event], event : Event] : nil,
+  @Match[@Send[events, event], {
+    (Result/Ok[_], nil),
+    (Result/Err[_], nil)
+  }]];
+
+@Def[readKeys, [events : Sender[Event]] : nil,
+  @Match[ReadKey[Stdin[]], {
+    (Result/Ok[key], @Block[
+      sendEvent[events, Event/InputKey[key]],
+      readKeys[events]
+    ]),
+    (Result/Err[_error], sendEvent[events, Event/InputError["读取按键失败"]])
+  }]];
+
+# 获取原始模式租约后读取按键; 租约由输入任务独占.
+@Def[runInput, [events : Sender[Event]] : nil,
+  @Match[@WithRawMode[Stdin[], @Block[
+    sendEvent[events, Event/InputReady[]],
+    readKeys[events]
+  ]], {
+    (Result/Ok[_value], nil),
+    (Result/Err[error], @Match[error, {
+      (StdioError/NotATerminal[], sendEvent[events, Event/InputError["标准输入不是终端"]]),
+      (_, sendEvent[events, Event/InputError["无法进入原始模式"]])
+    }])
+  }]];
+
+@Def[readSocket, [socket : Socket, events : Sender[Event]] : nil,
+  @Match[ReadLineFromSocket[socket, 4096u64, 60000u64], {
+    (Result/Ok[line], @Match[line, {
+      (Option/Some[text], @Block[
+        sendEvent[events, Event/PeerLine[text]],
+        readSocket[socket, events]
+      ]),
+      (Option/None[], sendEvent[events, Event/PeerEof[]])
+    }]),
+    (Result/Err[error], @Match[error, {
+      (SocketError/TimedOut[], readSocket[socket, events]),
+      (_, sendEvent[events, Event/PeerError[error]])
+    }])
+  }]];
+
+@Def[leave, [socket : Socket] : nil,
+  @Block[
+    Print["\r\n"],
+    CloseSocket[socket],
+    nil
+  ]];
+
+@Def[coordinate,
+  [socket : Socket, local : string, peer : string, events : Receiver[Event],
+    buffer : string] : nil,
+  @Match[@Receive[events, Option/None[]], {
+    (Result/Ok[message], @Match[message, {
+      (Option/Some[event], @Match[event, {
+        (Event/InputKey[key], @Match[key, {
+          (KeyEvent/Char[value], @Block[
+            Print[CharsToString[{value}]],
+            coordinate[socket, local, peer, events, appendChar[buffer, value]]
+          ]),
+          (KeyEvent/Backspace[], @Block[
+            @Let[next, dropLastChar[buffer]],
+            @If[EqualString[next, buffer],
+              coordinate[socket, local, peer, events, buffer],
+              @Block[
+                renderPrompt[local, next],
+                coordinate[socket, local, peer, events, next]
+              ]
+            ]
+          ]),
+          (KeyEvent/Enter[], @Block[
+            Print["\r\n"],
+            @Match[WriteLineToSocket[socket, buffer, 30000u64], {
+              (Result/Ok[_], @Block[
+                renderPrompt[local, ""],
+                coordinate[socket, local, peer, events, ""]
+              ]),
+              (Result/Err[_error], @Block[
+                Print["发送失败, 连接已关闭\r\n"],
+                CloseSocket[socket],
+                nil
+              ])
+            }]
+          ]),
+          (KeyEvent/Ctrl[value], @Which[
+            {(EqualChar[value, 'c'], leave[socket]),
+             (EqualChar[value, 'd'], @If[EqualU64[StringLength[buffer], 0u64],
+               leave[socket],
+               coordinate[socket, local, peer, events, buffer]])},
+            coordinate[socket, local, peer, events, buffer]
+          ]),
+          (_, coordinate[socket, local, peer, events, buffer])
+        }]),
+        (Event/PeerLine[text], @Block[
+          showLine[local, f"[{peer}] {text}", buffer],
+          coordinate[socket, local, peer, events, buffer]
+        ]),
+        (Event/PeerEof[], @Block[
+          showFinal[f"[{peer}] 已离开"],
+          CloseSocket[socket],
+          nil
+        ]),
+        (Event/PeerError[_error], @Block[
+          showFinal[f"[{peer}] 连接错误"],
+          CloseSocket[socket],
+          nil
+        ]),
+        (Event/InputError[reason], @Block[
+          showFinal[reason],
+          CloseSocket[socket],
+          nil
+        ]),
+        (_, coordinate[socket, local, peer, events, buffer])
+      }]),
+      (Option/None[], nil)
+    }]),
+    (Result/Err[_error], nil)
+  }]];
+
+@Def[runChat, [socket : Socket, local : string, peer : string] : nil,
+  @Block[
+    @Let[(events_tx : Sender[Event], events_rx : Receiver[Event]), @Channel[]],
+    @Let[_, @Spawn[@Fn[[] : nil, runInput[events_tx]]]],
+    @Match[@Receive[events_rx, Option/None[]], {
+      (Result/Ok[message], @Match[message, {
+        (Option/Some[event], @Match[event, {
+          (Event/InputReady[], @Block[
+            renderPrompt[local, ""],
+            @Let[_, @Spawn[@Fn[[] : nil, readSocket[socket, events_tx]]]],
+            coordinate[socket, local, peer, events_rx, ""]
+          ]),
+          (Event/InputError[reason], @Block[
+            Print[StringJoin[{reason, "\n"}]],
+            CloseSocket[socket]
+          ]),
+          (_, @Block[
+            Print["输入初始化失败\n"],
+            CloseSocket[socket]
+          ])
+        }]),
+        (Option/None[], CloseSocket[socket])
+      }]),
+      (Result/Err[_error], CloseSocket[socket])
+    }]
+  ]];
+
+@Export[usage, handshake, runChat, ^Event];

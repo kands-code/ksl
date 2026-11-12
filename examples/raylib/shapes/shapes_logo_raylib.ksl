@@ -1,0 +1,38 @@
+# raylib [shapes] example - logo raylib.
+#
+# 来源: raylib 6.2 examples/shapes/shapes_logo_raylib.c (zlib).
+# 运行: cargo run -p ksl-cli --features raylib -- \
+#   run examples/raylib/shapes/shapes_logo_raylib.ksl
+# 关闭窗口退出.
+
+@Let[SCREEN_WIDTH, 800i32];
+@Let[SCREEN_HEIGHT, 450i32];
+@Let[RAYWHITE, Color/Rgba[245u8, 245u8, 245u8, 255u8]];
+@Let[BLACK, Color/Rgba[0u8, 0u8, 0u8, 255u8]];
+@Let[GRAY, Color/Rgba[130u8, 130u8, 130u8, 255u8]];
+
+@Def[frame, [] : nil,
+  @If[WindowShouldClose[],
+    nil,
+    @Block[
+      BeginFrame[],
+      ClearBackground[RAYWHITE],
+      DrawRectangle[Rectangle/Rect[272.0f32, 97.0f32, 256.0f32, 256.0f32], BLACK],
+      DrawRectangle[Rectangle/Rect[288.0f32, 113.0f32, 224.0f32, 224.0f32],
+        RAYWHITE],
+      DrawText["raylib", 356i32, 273i32, 50i32, BLACK],
+      DrawText["this is NOT a texture!", 350i32, 370i32, 10i32, GRAY],
+      EndFrame[],
+      frame[]
+    ]]];
+
+@Main[
+  @Match[@Window[SCREEN_WIDTH, SCREEN_HEIGHT,
+    "raylib [shapes] example - logo raylib", {}, @Block[
+      SetTargetFPS[60i32],
+      frame[]
+    ]], {
+    (Result/Ok[_], nil),
+    (Result/Err[_], Print["无法创建窗口\n"])
+  }]
+];

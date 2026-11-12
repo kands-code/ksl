@@ -1,0 +1,45 @@
+# 文件, 路径, 命令行参数, 本机命令与时间.
+#
+# 运行: cargo run -p ksl-cli -- run examples/language/io.ksl -- extra
+
+@Let[sample, "examples/language/io.ksl"];
+@Let[file_name, @OptionGet[PathFileName[sample], ""]];
+@Let[extension, @OptionGet[PathExtension[sample], ""]];
+@Let[stem, @OptionGet[PathStem[sample], ""]];
+Print[f"path: file={file_name} extension={extension} stem={stem}\n"];
+
+@Let[args, Args[]];
+@If[EqualU64[@ListLength[args], 0u64],
+  Print["args: (none)\n"],
+  Print[f"args={args}\n"]];
+
+@Let[temp, @ResultGet[GetTempDirectory[], "/tmp"]];
+@Let[path, JoinPath[temp, "ksl-io-example.txt"]];
+@Let[_, @ResultGet[WriteFile[path, "hello from ksl\n"],
+  @Panic["write failed"]]];
+@Let[text, @ResultGet[ReadFile[path], @Panic["read failed"]]];
+@Let[size, @ResultGet[FileSize[path], 0u64]];
+Print[f"file: {text}size={size}\n"];
+@Let[_, RemoveFile[path]];
+
+@Match[RunCommand["rustc", {"--version"}, {}], {
+  (Result/Ok[output], @Block[
+    @Let[stdout, @Match[DecodeUtf8[CommandOutputStdout[output]], {
+      (Result/Ok[value], value),
+      (Result/Err[_], "")
+    }]],
+    @Let[trimmed, StringTrim[stdout]],
+    Print[f"rustc: {trimmed}\n"],
+    @Match[CommandOutputStatus[output], {
+      (CommandStatus/Exit[code], Print[f"rustc exit={code}\n"]),
+      (CommandStatus/Signal[signal], Print[f"rustc signal={signal}\n"])
+    }]
+  ]),
+  (Result/Err[_error], Print["rustc unavailable\n"])
+}];
+
+@Let[start, MonotonicMillis[]];
+@Sleep[5u64];
+@Let[elapsed, SubU64[MonotonicMillis[], start]];
+@Let[now, DateTimeToString[Now[]]];
+Print[f"now={now} elapsed={elapsed}ms\n"];

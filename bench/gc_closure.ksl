@@ -1,0 +1,18 @@
+# 环回收的开销.
+#
+# 反复创建临时闭包并调用; 闭包登记为环回收候选, 执行中途多次触发收集.
+
+# @result 20000300000
+
+@Def[make, [bias : i64] : Fn[[i64] : i64],
+  @Fn[[x : i64] : i64, AddI64[x, bias]]];
+
+@Def[loop, [n : i64, acc : i64] : i64,
+  @If[LessOrEqualI64[n, 0], acc,
+    @Block[
+      @Let[f, make[n]],
+      loop[SubI64[n, 1], AddI64[acc, f[1]]]
+    ]]];
+
+@Let[result, loop[200000, 0]];
+Print[f"{result}\n"]

@@ -1,0 +1,26 @@
+# 原始模式的作用域结果取决于标准输入是否为终端;
+# 非终端时获取租约失败, body 不执行.
+@Let[result, @WithRawMode[Stdin[], 7i64]];
+@Let[code, @Match[result, {
+  (Result/Ok[value], @If[EqualI64[value, 7], 0, 2]),
+  (Result/Err[error], @Match[error, {
+    (StdioError/NotATerminal[], 1),
+    (_, 2)
+  }])
+}]];
+@Assert[LessI64[code, 2], "原始模式作用域返回 Ok 或 NotATerminal"];
+
+# 没有持有租约时读键只报终端能力错误, 不进入原始模式.
+@Let[key, ReadKey[Stdin[]]];
+@Let[keyCode, @Match[key, {
+  (Result/Ok[_], 2),
+  (Result/Err[error], @Match[error, {
+    (StdioError/NotATerminal[], 0),
+    (StdioError/RawModeRequired[], 0),
+    (_, 1)
+  }])
+}]];
+@Assert[
+  EqualI64[keyCode, 0],
+  "未持有原始模式时 ReadKey 报 NotATerminal 或 RawModeRequired"
+];

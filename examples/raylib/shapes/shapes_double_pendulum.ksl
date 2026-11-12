@@ -1,0 +1,148 @@
+# raylib [shapes] example - double pendulum.
+#
+# 来源: raylib 6.2 examples/shapes/shapes_double_pendulum.c (zlib).
+# 运行: cargo run -p ksl-cli --features raylib -- \
+#   run examples/raylib/shapes/shapes_double_pendulum.ksl
+# 关闭窗口退出.
+
+@Data[PendulumState, {
+  State[f32, f32, f32, f32]
+}];
+
+@Let[SCREEN_WIDTH, 800i32];
+@Let[SCREEN_HEIGHT, 800i32];
+@Let[FPS, 60i32];
+@Let[PIVOT, Vector2/Vec2[400.0f32, 400.0f32]];
+@Let[PIXELS_PER_METER, 100.0f32];
+@Let[ROD_METERS, 1.5f32];
+@Let[ROD_PIXELS, MulF32[ROD_METERS, PIXELS_PER_METER]];
+@Let[ROD_THICKNESS, 20.0f32];
+@Let[ROD_ORIGIN_Y, MulF32[0.5f32, ROD_THICKNESS]];
+@Let[ROD_ORIGIN, Vector2/Vec2[0.0f32, ROD_ORIGIN_Y]];
+@Let[TRAIL_RADIUS, 2.0f32];
+@Let[TRAIL_THICKNESS, 4.0f32];
+@Let[TRAIL_FADE, 0.01f32];
+@Let[SIMULATION_STEPS, 30i64];
+@Let[G, 9.81f32];
+@Let[MASS1, 0.2f32];
+@Let[MASS2, 0.1f32];
+@Let[INITIAL_ANGLE, MulF32[170.0f32, DivideF32[PiF32[], 180.0f32]]];
+@Let[RIGHT_ANGLE, DivideF32[PiF32[], 2.0f32]];
+
+@Let[BLACK, Color/Rgba[0u8, 0u8, 0u8, 255u8]];
+@Let[RAYWHITE, Color/Rgba[245u8, 245u8, 245u8, 255u8]];
+@Let[WHITE, Color/Rgba[255u8, 255u8, 255u8, 255u8]];
+@Let[RED, Color/Rgba[230u8, 41u8, 55u8, 255u8]];
+
+@Def[pendulum_end, [length : f32, theta : f32] : Vector2,
+  Vector2/Vec2[MulF32[length, SinF32[theta]], MulF32[length, CosF32[theta]]]];
+
+@Def[double_end, [l1 : f32, theta1 : f32, l2 : f32, theta2 : f32] : Vector2,
+  Vector2Add[pendulum_end[l1, theta1], pendulum_end[l2, theta2]]];
+
+@Def[rod_rect, [origin : Vector2, length : f32, thickness : f32] : Rectangle,
+  Rectangle/Rect[Vector2X[origin], SubF32[Vector2Y[origin],
+    MulF32[0.5f32, thickness]], length, thickness]];
+
+@Def[physics_step, [state : PendulumState, l1 : f32, l2 : f32, m1 : f32, m2 : f32,
+    step : f32] : PendulumState,
+  @Match[state, {
+    (/State[theta1, w1, theta2, w2], @Block[
+      @Let[totalMass, AddF32[m1, m2]],
+      @Let[delta, SubF32[theta1, theta2]],
+      @Let[sinDelta, SinF32[delta]],
+      @Let[cosDelta, CosF32[delta]],
+      @Let[cosDouble, CosF32[MulF32[2.0f32, delta]]],
+      @Let[w1Squared, MulF32[w1, w1]],
+      @Let[w2Squared, MulF32[w2, w2]],
+      @Let[denominator, MulF32[l1, SubF32[AddF32[MulF32[2.0f32, m1], m2],
+        MulF32[m2, cosDouble]]]],
+      @Let[a1, DivideF32[
+        SubF32[
+          SubF32[
+            NegF32[MulF32[G, MulF32[AddF32[MulF32[2.0f32, m1], m2], SinF32[theta1]]]],
+            MulF32[G, MulF32[m2, SinF32[SubF32[theta1, MulF32[2.0f32, theta2]]]]]
+          ],
+          MulF32[2.0f32, MulF32[sinDelta, MulF32[m2,
+            AddF32[MulF32[w2Squared, l2], MulF32[MulF32[w1Squared, l1], cosDelta]]]]]
+        ],
+        denominator]],
+      @Let[a2, DivideF32[
+        MulF32[2.0f32, MulF32[sinDelta,
+          AddF32[
+            AddF32[MulF32[MulF32[w1Squared, l1], totalMass],
+              MulF32[G, MulF32[totalMass, CosF32[theta1]]]],
+            MulF32[MulF32[w2Squared, l2], MulF32[m2, cosDelta]]
+          ]]],
+        MulF32[l2, SubF32[AddF32[MulF32[2.0f32, m1], m2], MulF32[m2, cosDouble]]]]],
+      @Let[stepSquared, MulF32[step, step]],
+      @Let[nextTheta1, AddF32[theta1,
+        AddF32[MulF32[w1, step], MulF32[MulF32[0.5f32, a1], stepSquared]]]],
+      @Let[nextTheta2, AddF32[theta2,
+        AddF32[MulF32[w2, step], MulF32[MulF32[0.5f32, a2], stepSquared]]]],
+      PendulumState/State[
+        nextTheta1,
+        AddF32[w1, MulF32[a1, step]],
+        nextTheta2,
+        AddF32[w2, MulF32[a2, step]]
+      ]
+    ])
+  }]];
+
+@Def[simulate, [count : i64, state : PendulumState, l1 : f32, l2 : f32, m1 : f32,
+    m2 : f32, step : f32] : PendulumState,
+  @If[EqualI64[count, 0],
+    state,
+    simulate[SubI64[count, 1], physics_step[state, l1, l2, m1, m2, step],
+      l1, l2, m1, m2, step]]];
+
+@Def[frame, [state : PendulumState, previous : Vector2, target : RenderTexture] : nil,
+  @If[WindowShouldClose[],
+    nil,
+    @Block[
+      @Let[deltaTime, GetFrameTime[]],
+      @Let[step, DivideF32[deltaTime, I64ToF32[SIMULATION_STEPS]]],
+      @Let[nextState, simulate[SIMULATION_STEPS, state, ROD_METERS, ROD_METERS,
+        MASS1, MASS2, step]],
+      @Let[theta1, @DataGet[nextState, 0u8]],
+      @Let[theta2, @DataGet[nextState, 2u8]],
+      @Let[current, Vector2Add[PIVOT,
+        double_end[ROD_PIXELS, theta1, ROD_PIXELS, theta2]]],
+      BeginFrame[],
+      BeginRenderTexture[target],
+      DrawRectangle[Rectangle/Rect[0.0f32, 0.0f32, I32ToF32[SCREEN_WIDTH],
+        I32ToF32[SCREEN_HEIGHT]], ColorFade[BLACK, TRAIL_FADE]],
+      DrawLine[previous, current, TRAIL_THICKNESS, RED],
+      DrawCircle[current, TRAIL_RADIUS, RED],
+      EndRenderTexture[],
+      ClearBackground[BLACK],
+      DrawRenderTexture[target, Vector2/Vec2[0.0f32, 0.0f32], WHITE],
+      @Let[firstEnd, pendulum_end[ROD_PIXELS, theta1]],
+      DrawRectangleRotated[rod_rect[PIVOT, ROD_PIXELS, ROD_THICKNESS], ROD_ORIGIN,
+        SubF32[RIGHT_ANGLE, theta1], RAYWHITE],
+      DrawRectangleRotated[rod_rect[Vector2Add[PIVOT, firstEnd], ROD_PIXELS,
+        ROD_THICKNESS], ROD_ORIGIN, SubF32[RIGHT_ANGLE, theta2], RAYWHITE],
+      EndFrame[],
+      frame[nextState, current, target]
+    ]]];
+
+@Main[
+  @Match[@Window[SCREEN_WIDTH, SCREEN_HEIGHT,
+    "raylib [shapes] example - double pendulum", {WindowOption/HighDpi[]}, @Block[
+      SetTargetFPS[FPS],
+      @Let[initial, Vector2Add[PIVOT,
+        double_end[ROD_PIXELS, INITIAL_ANGLE, ROD_PIXELS, 0.0f32]]],
+      @Match[LoadRenderTexture[SCREEN_WIDTH, SCREEN_HEIGHT], {
+        (Result/Ok[target], @Block[
+          SetRenderTextureFilter[target, TextureFilter/Bilinear[]],
+          frame[PendulumState/State[INITIAL_ANGLE, 0.0f32, 0.0f32, 0.0f32],
+            initial, target],
+          UnloadRenderTexture[target]
+        ]),
+        (Result/Err[_], Print["无法创建渲染纹理\n"])
+      }]
+    ]], {
+    (Result/Ok[_], nil),
+    (Result/Err[_], Print["无法创建窗口\n"])
+  }]
+];

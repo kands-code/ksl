@@ -1,0 +1,43 @@
+# Option, Result 与条件分支.
+#
+# 运行: cargo run -p ksl-cli -- run examples/language/option_result.ksl
+
+@Def[safe_divide, [left : f64, right : f64] : Result[f64, string],
+  @If[EqualF64[right, 0.0f64],
+    Result/Err["division by zero"],
+    Result/Ok[DivideF64[left, right]]]];
+
+@Match[safe_divide[10.0f64, 2.0f64], {
+  (Result/Ok[value], Print[f"10 / 2 = {value}\n"]),
+  (Result/Err[message], Print[f"error: {message}\n"])
+}];
+
+@Match[safe_divide[1.0f64, 0.0f64], {
+  (Result/Ok[value], Print[f"unexpected: {value}\n"]),
+  (Result/Err[message], Print[f"error: {message}\n"])
+}];
+
+# Option 表示可能缺失的值; 查找失败时给出默认值.
+@Let[names, {"alice", "bob", "carol"}];
+@Let[found, @ListFindIndex[names, @Fn[[name : string] : bool,
+  EqualString[name, "bob"]]]];
+@Let[index, @OptionGet[found, 99u64]];
+Print[f"bob index={index}\n"];
+
+# Result 映射只作用于成功路径.
+@Let[doubled, @ResultMap[safe_divide[8.0f64, 2.0f64],
+  @Fn[[value : f64] : f64, MulF64[value, 2.0f64]]]];
+@Let[result, @ResultGet[doubled, -1.0f64]];
+Print[f"doubled result={result}\n"];
+
+# @Which 从上到下取第一个命中的条件.
+@Def[describe, [n : i64] : string,
+  @Which[
+    {(LessI64[n, 0i64], "negative"),
+     (EqualI64[n, 0i64], "zero")},
+    "positive"
+  ]];
+
+@Let[labels, @ListMap[{-2i64, 0i64, 7i64},
+  @Fn[[n : i64] : string, describe[n]]]];
+Print[f"labels={labels}\n"];

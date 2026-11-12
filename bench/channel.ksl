@@ -1,0 +1,57 @@
+# 任务与 Channel 消息的开销.
+#
+# 服务任务逐条处理 100000 条加法消息, 客户端发送完毕后用 Query 收回结果.
+
+# @result 100000
+
+@Data[Counter, {
+  Add[i64],
+  Query[Sender[i64]]
+}];
+
+@Def[serveCounter, [total : i64, requests : Receiver[Counter]] : i64,
+  @Match[@Receive[requests, Option/None[]], {
+    (Result/Ok[message], @Match[message, {
+      (Option/Some[request], @Match[request, {
+        (Counter/Add[n], serveCounter[AddI64[total, n], requests]),
+        (Counter/Query[reply], @Block[
+          @Let[_, @Match[@Send[reply, total], { (Result/Ok[_], nil), (Result/Err[_], nil) }]],
+          serveCounter[total, requests]
+        ])
+      }]),
+      (Option/None[], total)
+    }]),
+    (Result/Err[_error], total)
+  }]];
+
+@Def[sendAdds, [remaining : i64, requests : Sender[Counter]] : nil,
+  @If[LessOrEqualI64[remaining, 0],
+    nil,
+    @Block[
+      @Let[_, @Match[@Send[requests, Counter/Add[1]], {
+        (Result/Ok[_], nil),
+        (Result/Err[_], nil)
+      }]],
+      sendAdds[SubI64[remaining, 1], requests]
+    ]]];
+
+@Main[
+  @Let[(requests : Sender[Counter], incoming : Receiver[Counter]), @Channel[]],
+  @Let[(reply_tx : Sender[i64], reply_rx : Receiver[i64]), @Channel[]],
+  @Let[server, @Spawn[@Fn[[] : i64, serveCounter[0, incoming]]]],
+  sendAdds[100000, requests],
+  @Let[_, @Match[@Send[requests, Counter/Query[reply_tx]], {
+    (Result/Ok[_], nil),
+    (Result/Err[_], nil)
+  }]],
+  @Let[result, @Match[@Receive[reply_rx, Option/None[]], {
+    (Result/Ok[message], @Match[message, {
+      (Option/Some[total], total),
+      (Option/None[], -1)
+    }]),
+    (Result/Err[_error], -1)
+  }]],
+  @Close[requests],
+  @Let[_, @Join[server]],
+  Print[f"{result}\n"]
+];

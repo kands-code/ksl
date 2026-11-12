@@ -1,0 +1,10 @@
+# 列表映射的开销.
+#
+# `@ListMap` 每个元素经过一次闭包调用与一次续延回填.
+
+# @result 600000
+
+@Let[xs, ListRangeI64[0, 600000, 1u32]];
+@Let[ys, @ListMap[xs, @Fn[[x : i64] : i64, AddI64[MulI64[x, 3], 1]]]];
+@Let[result, @ListLength[ys]];
+Print[f"{result}\n"];

@@ -1,0 +1,60 @@
+# 图像像素, 纹理元数据与区域绘制.
+
+@Main[
+  @Match[@Window[320i32, 200i32, "texture test", {}, @Block[
+    @Let[RED, Color/Rgba[255u8, 0u8, 0u8, 255u8]],
+    @Let[BLUE, Color/Rgba[0u8, 0u8, 255u8, 255u8]],
+
+    @Let[image,
+      @Match[CreateImage[4i32, 4i32, RED], {
+        (Result/Ok[value], value),
+        (Result/Err[_], @Panic["创建图像失败"])
+      }]],
+    @Assert[EqualI32[ImageWidth[image], 4i32], "图像宽度"],
+    @Assert[EqualI32[ImageHeight[image], 4i32], "图像高度"],
+    @Assert[EqualColor[GetImageColor[image, 0i32, 0i32], RED], "初始像素"],
+    SetImageColor[image, 1i32, 1i32, BLUE],
+    @Assert[EqualColor[GetImageColor[image, 1i32, 1i32], BLUE], "写入像素"],
+
+    @Let[texture,
+      @Match[CreateTexture[image], {
+        (Result/Ok[value], value),
+        (Result/Err[_], @Panic["从图像创建纹理失败"])
+      }]],
+    @Assert[EqualI32[TextureWidth[texture], 4i32], "纹理宽度"],
+    @Assert[EqualI32[TextureHeight[texture], 4i32], "纹理高度"],
+    SetTextureFilter[texture, TextureFilter/Trilinear[]],
+    SetTextureWrap[texture, TextureWrap/MirrorRepeat[]],
+    GenerateTextureMipmaps[texture],
+
+    BeginFrame[],
+    DrawTexture[texture, Vector2/Vec2[16.0f32, 16.0f32], RED],
+      DrawTextureRegion[texture, Rectangle/Rect[0.0f32, 0.0f32, 4.0f32, 4.0f32],
+        Rectangle/Rect[16.0f32, 48.0f32, 32.0f32, 32.0f32],
+        Vector2/Vec2[16.0f32, 16.0f32], 0.25f32, BLUE],
+    EndFrame[],
+
+    BeginFrame[],
+    ClearBackground[RED],
+      @Let[shot,
+        @Match[CaptureScreen[], {
+          (Result/Ok[value], value),
+          (Result/Err[_], @Panic["截取屏幕失败"])
+        }]],
+      @Assert[EqualI32[ImageWidth[shot], 320i32], "截屏宽度"],
+      @Assert[EqualI32[ImageHeight[shot], 200i32], "截屏高度"],
+      @Assert[EqualColor[GetImageColor[shot, 0i32, 0i32], RED], "截屏像素"],
+      @Match[ExportImage[shot, "screenshot.png"], {
+        (Result/Ok[_], nil),
+        (Result/Err[_], @Panic["导出截图失败"])
+      }],
+      UnloadImage[shot],
+    EndFrame[],
+
+    UnloadTexture[texture],
+    UnloadImage[image]
+  ]], {
+    (Result/Ok[_], nil),
+    (Result/Err[_], @Panic["打开窗口失败"])
+  }]
+];

@@ -1,0 +1,14 @@
+# 字符串与字符列表往返的开销.
+#
+# 拼接一段长文本, 全部拆成字符列表再合回字符串, 最后比较内容.
+# 这是转换压力测试, 不代表普通字符串处理.
+
+# @result 6710000
+
+@Let[source, "The quick brown fox jumps over the lazy dog, again and again."];
+@Let[wide, StringJoin[@ListRepeat[source, 110000u64]]];
+@Let[chars, StringToChars[wide]];
+@Let[joined, CharsToString[chars]];
+@Let[_, EqualString[joined, wide]];
+@Let[result, @ListLength[chars]];
+Print[f"{result}\n"]

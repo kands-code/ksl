@@ -1,0 +1,12 @@
+# 列表追加的开销.
+#
+# 反复 `@ListAppend` 产生新列表, 元素按值存放.
+
+# @result 450000
+
+@Def[build, [n : i64, acc : List[i64]] : List[i64],
+  @If[LessOrEqualI64[n, 0], acc, build[SubI64[n, 1], @ListAppend[acc, n]]]];
+
+@Let[xs, build[450000, {}]];
+@Let[result, @ListLength[xs]];
+Print[f"{result}\n"];
