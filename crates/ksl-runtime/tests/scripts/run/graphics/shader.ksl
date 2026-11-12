@@ -1,0 +1,49 @@
+# 着色器加载, uniform 设置与模式切换.
+
+@Main[
+  @Match[@Window[320i32, 200i32, "shader test", {}, @Block[
+    @Let[WHITE, Color/Rgba[255u8, 255u8, 255u8, 255u8]],
+
+    @Let[image,
+      @Match[CreateImage[1i32, 1i32, WHITE], {
+        (Result/Ok[value], value),
+        (Result/Err[_], @Panic["创建图像失败"])
+      }]],
+    @Let[texture,
+      @Match[CreateTexture[image], {
+        (Result/Ok[value], value),
+        (Result/Err[_], @Panic["从图像创建纹理失败"])
+      }]],
+
+    @Let[shader,
+      @Match[LoadShaderFromFragment["dummy.fs"], {
+        (Result/Ok[value], value),
+        (Result/Err[_], @Panic["加载片段着色器失败"])
+      }]],
+    @Let[shader2,
+      @Match[LoadShader["dummy.vs", "dummy.fs"], {
+        (Result/Ok[value], value),
+        (Result/Err[_], @Panic["加载着色器失败"])
+      }]],
+
+    BeginFrame[],
+    SetShaderValue[shader, "amount", ShaderValue/Float[0.5f32]],
+      SetShaderValue[shader, "resolution", ShaderValue/Vec2[800.0f32, 600.0f32]],
+      SetShaderValue[shader, "offset", ShaderValue/Vec3[1.0f32, 2.0f32, 3.0f32]],
+      SetShaderValue[shader, "tint", ShaderValue/Vec4[1.0f32, 0.0f32, 0.0f32, 1.0f32]],
+      SetShaderValue[shader, "flag", ShaderValue/Int[1i32]],
+      SetShaderValue[shader, "tex", ShaderValue/Texture[texture]],
+      BeginShaderMode[shader],
+      DrawTexture[texture, Vector2/Vec2[0.0f32, 0.0f32], WHITE],
+      EndShaderMode[],
+    EndFrame[],
+
+    UnloadShader[shader2],
+    UnloadShader[shader],
+    UnloadTexture[texture],
+    UnloadImage[image]
+  ]], {
+    (Result/Ok[_], nil),
+    (Result/Err[_], @Panic["打开窗口失败"])
+  }]
+];

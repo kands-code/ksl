@@ -1,0 +1,45 @@
+# 字符串, 字符, 解析与正则.
+#
+# 运行: cargo run -p ksl-cli -- run examples/language/strings.ksl
+
+@Let[raw, "  ksl,examples,language  "];
+@Let[trimmed, StringTrim[raw]];
+@Let[parts, StringSplit[trimmed, ","]];
+@Let[joined, StringJoin[@ListRiffle[parts, "/", 1u64]]];
+Print[f"trimmed={trimmed} joined={joined}\n"];
+
+@Let[padded, StringPadStart["7", 3u64, '0']];
+@Let[replaced, StringReplaceAll[joined, "/", "-"]];
+@Let[slice, StringSlice[joined, 0u64, 3u64]];
+Print[f"padded={padded} replaced={replaced} slice={slice}\n"];
+
+@Let[chars, StringToChars["ksl"]];
+@Let[round_trip, CharsToString[chars]];
+@Let[length, StringLength["hé😀"]];
+Print[f"chars={chars} round_trip={round_trip} scalar_length={length}\n"];
+
+# 解析失败返回 Result, 由调用方决定默认值.
+@Let[parsed, @Match[ParseI64["42"], {
+  (Result/Ok[value], value),
+  (Result/Err[_error], 0i64)
+}]];
+@Let[invalid, @Match[ParseI64["not-a-number"], {
+  (Result/Ok[value], value),
+  (Result/Err[_error], -1i64)
+}]];
+Print[f"parsed={parsed} invalid={invalid}\n"];
+
+# 正则编译一次后复用; 匹配结果是 Option[RegexMatch].
+@Let[email, @Match[RegexCompile["(\\w+)@(\\w+)\\.com"], {
+  (Result/Ok[regex], regex),
+  (Result/Err[_error], @Panic["invalid regex"])
+}]];
+@Let[hit, @OptionGet[RegexFind[email, "mail: alice@example.com"], EmptyRegexMatch[]]];
+@Let[user, @OptionGet[RegexMatchGroup[hit, 1u64], ""]];
+@Let[host, @OptionGet[RegexMatchGroup[hit, 2u64], ""]];
+@Let[match_text, RegexMatchText[hit]];
+Print[f"match={match_text} user={user} host={host}\n"];
+
+@Let[rewritten, RegexReplaceAll[email, "alice@example.com, bob@example.com",
+  "<$1@$2>"]];
+Print[f"rewritten={rewritten}\n"];

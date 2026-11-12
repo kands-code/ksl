@@ -1,0 +1,15 @@
+# 非紧凑列表下标读取的开销.
+#
+# 在 10000 个字符串上顺序扫描 20 轮, 每轮读取一次长度.
+
+@Def[scan, [xs : List[string], i : u64, n : u64, acc : u64] : u64,
+  @If[GreaterOrEqualU64[i, n], acc,
+    scan[xs, AddU64[i, 1u64], n, AddU64[acc, StringLength[@ListGet[xs, i]]]]]];
+
+@Def[rounds, [left : i64, xs : List[string], acc : u64] : u64,
+  @If[LessOrEqualI64[left, 0], acc,
+    rounds[SubI64[left, 1], xs, scan[xs, 0u64, 10000u64, acc]]]];
+
+@Let[xs, @ListMap[ListRangeI64[0, 10000, 1u32], @Fn[[n : i64] : string, f"{n}"]]];
+@Let[result, rounds[20, xs, 0u64]];
+@Assert[EqualU64[result, 777800u64], "结果"];

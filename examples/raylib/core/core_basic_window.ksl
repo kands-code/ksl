@@ -1,0 +1,34 @@
+# raylib [core] example - basic window.
+#
+# 来源: raylib 6.2 examples/core/core_basic_window.c (zlib).
+# 运行: cargo run -p ksl-cli --features raylib -- \
+#   run examples/raylib/core/core_basic_window.ksl
+# 关闭窗口退出.
+
+@Let[SCREEN_WIDTH, 800i32];
+@Let[SCREEN_HEIGHT, 450i32];
+@Let[RAYWHITE, Color/Rgba[245u8, 245u8, 245u8, 255u8]];
+@Let[LIGHTGRAY, Color/Rgba[200u8, 200u8, 200u8, 255u8]];
+
+@Def[frame, [] : nil,
+  @If[WindowShouldClose[],
+    nil,
+    @Block[
+      BeginFrame[],
+      ClearBackground[RAYWHITE],
+      DrawText["Congrats! You created your first window!", 190i32, 200i32, 20i32,
+        LIGHTGRAY],
+      EndFrame[],
+      frame[]
+    ]]];
+
+@Main[
+  @Match[@Window[SCREEN_WIDTH, SCREEN_HEIGHT,
+    "raylib [core] example - basic window", {}, @Block[
+      SetTargetFPS[60i32],
+      frame[]
+    ]], {
+    (Result/Ok[_], nil),
+    (Result/Err[_], Print["无法创建窗口\n"])
+  }]
+];

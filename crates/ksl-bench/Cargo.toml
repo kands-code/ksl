@@ -1,0 +1,29 @@
+[package]
+name = "ksl-bench"
+description = "ksl 进程内基准"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+ksl-base.workspace = true
+ksl-catalog.workspace = true
+ksl-compile.workspace = true
+ksl-diagnostics.workspace = true
+ksl-frontend.workspace = true
+ksl-ir.workspace = true
+ksl-plan.workspace = true
+ksl-runtime.workspace = true
+ksl-typed.workspace = true
+
+[dev-dependencies]
+criterion.workspace = true
+
+[[bench]]
+name = "scripts"
+harness = false
+
+[lints]
+workspace = true

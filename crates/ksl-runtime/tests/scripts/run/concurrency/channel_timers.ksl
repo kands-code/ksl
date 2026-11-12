@@ -1,0 +1,48 @@
+# 延迟投递: 投递, 取消与接收端关闭后的返回值.
+
+@Def[recvI64, [rx : Receiver[i64]] : i64,
+  @Match[@Receive[rx, Option/None[]], {
+    (Result/Ok[message], @Match[message, {
+      (Option/Some[value], value),
+      (Option/None[], 0)
+    }]),
+    (Result/Err[_error], 0)
+  }]];
+
+# 发送端只在函数内存在; 定时器保留发送端副本并完成投递.
+@Def[armTimer, [] : Pair[Receiver[i64], Option[u64]],
+  @Block[
+    @Let[(tx : Sender[i64], rx : Receiver[i64]), @Channel[]],
+    @Let[timer, @SetTimer[tx, 9, 10u64]],
+    (rx, timer)
+  ]];
+
+@Main[
+  @Let[(tx : Sender[i64], rx : Receiver[i64]), @Channel[]],
+  @Let[timer, @SetTimer[tx, 7, 10u64]],
+  @Assert[@IsSome[timer], "定时器登记成功"],
+  @Assert[EqualI64[recvI64[rx], 7], "定时消息延迟投递"],
+
+  # 接收端关闭后不再登记定时器.
+  @Let[(closed_tx : Sender[i64], closed_rx : Receiver[i64]), @Channel[]],
+  @Let[_, @Close[closed_rx]],
+  @Assert[@IsNone[@SetTimer[closed_tx, 2, 10u64]], "接收端关闭时返回 None"],
+
+  # 取消后不投递; 重复取消失败.
+  @Let[(cancel_tx : Sender[i64], cancel_rx : Receiver[i64]), @Channel[]],
+  @Let[pending, @SetTimer[cancel_tx, 7, 20u64]],
+  @Let[id, @Match[pending, {
+    (Option/Some[id], id),
+    (Option/None[], 0u64)
+  }]],
+  @Assert[@CancelTimer[id], "取消定时消息"],
+  @Assert[Not[@CancelTimer[id]], "重复取消失败"],
+  @Let[_, @Sleep[30u64]],
+  @Let[_, @Match[@Send[cancel_tx, 5], { (Result/Ok[_], nil), (Result/Err[_], nil) }]],
+  @Assert[EqualI64[recvI64[cancel_rx], 5], "取消后不投递"],
+
+  # 函数返回后发送端只剩定时器持有的副本, 定时消息仍应投递.
+  @Let[(local_rx : Receiver[i64], local_timer : Option[u64]), armTimer[]],
+  @Assert[@IsSome[local_timer], "定时器应保留发送端副本"],
+  @Assert[EqualI64[recvI64[local_rx], 9], "函数返回后定时消息仍应投递"]
+];

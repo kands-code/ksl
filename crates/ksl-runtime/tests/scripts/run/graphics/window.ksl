@@ -1,0 +1,33 @@
+# 图形窗口, 帧边界与输入查询.
+
+@Main[
+  @Match[@Window[320i32, 200i32, "graphics test", {WindowOption/Resizable[]},
+    @Block[
+      @Assert[Not[WindowShouldClose[]], "新窗口不请求关闭"],
+      SetTargetFPS[60i32],
+      @Assert[EqualI32[GetScreenWidth[], 320i32], "窗口宽度"],
+      @Assert[EqualI32[GetScreenHeight[], 200i32], "窗口高度"],
+      @Assert[GreaterOrEqualF32[GetFrameTime[], 0.0f32], "帧时间非负"],
+      @Assert[GreaterI32[MeasureText["ksl", 20i32], 0i32], "文本宽度为正"],
+      @Assert[EqualF32[GetMouseWheel[], 0.0f32], "默认滚轮位移为零"],
+      @Assert[@IsNone[GetCharPressed[]], "默认没有字符输入"],
+      @Assert[@IsNone[GetKeyPressed[]], "默认没有按键输入"],
+      SetMouseCursor[MouseCursor/IBeam[]],
+      BeginFrame[],
+      ClearBackground[Color/Rgba[10u8, 20u8, 30u8, 255u8]],
+      @Let[frame_value, 7i64],
+      EndFrame[],
+      @Assert[EqualI64[frame_value, 7i64], "帧内绑定在帧后可见"],
+      @Assert[IsKeyUp[Key/A[]], "默认按键未按住"],
+      @Assert[Not[IsKeyPressed[Key/A[]]], "默认按键没有按下事件"],
+      @Assert[IsMouseButtonUp[MouseButton/Left[]], "默认鼠标按钮未按住"],
+      @Assert[
+        EqualVector2[GetMousePosition[], Vector2/Vec2[0.0f32, 0.0f32]],
+        "默认鼠标位置"
+      ]
+    ]], {
+    (Result/Ok[_], nil),
+    (Result/Err[_], @Panic["打开窗口失败"])
+  }],
+  @Assert[WindowShouldClose[], "关闭窗口后应请求退出"]
+];

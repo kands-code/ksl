@@ -1,0 +1,16 @@
+# 路径组件与绝对路径判定.
+
+@Let[path, JoinPath[JoinPath["root", "dir"], "file.tar.gz"]];
+@Assert[EqualString[@OptionGet[PathFileName[path], ""], "file.tar.gz"], "文件名"];
+@Assert[
+  EqualString[@OptionGet[PathParent[path], ""], JoinPath["root", "dir"]],
+  "父目录"
+];
+@Assert[EqualString[@OptionGet[PathExtension[path], ""], "gz"], "扩展名"];
+@Assert[EqualString[@OptionGet[PathStem[path], ""], "file.tar"], "主名"];
+@Assert[@IsNone[PathExtension["README"]], "无扩展名"];
+@Assert[Not[IsPathAbsolute["a"]], "相对路径"];
+@Assert[
+  IsPathAbsolute[JoinPath[@ResultGet[GetCurrentDirectory[], "/"], "a"]],
+  "当前目录下的绝对路径"
+];

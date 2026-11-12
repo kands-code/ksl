@@ -1,0 +1,62 @@
+# 基本绘制, 纹理与渲染纹理.
+
+@Main[
+  @Match[@Window[320i32, 200i32, "draw test", {}, @Block[
+    @Let[target,
+      @Match[LoadRenderTexture[160i32, 120i32], {
+        (Result/Ok[value], value),
+        (Result/Err[_], @Panic["创建渲染纹理失败"])
+      }]],
+    SetRenderTextureFilter[target, TextureFilter/Bilinear[]],
+
+    @Let[texture,
+      @Match[LoadTexture["dummy.png"], {
+        (Result/Ok[value], value),
+        (Result/Err[_], @Panic["加载纹理失败"])
+      }]],
+    SetTextureFilter[texture, TextureFilter/Point[]],
+
+    BeginFrame[],
+    ClearBackground[Color/Rgba[0u8, 0u8, 0u8, 255u8]],
+      DrawLine[Vector2/Vec2[0.0f32, 0.0f32], Vector2/Vec2[100.0f32, 50.0f32],
+        2.0f32, Color/Rgba[255u8, 0u8, 0u8, 255u8]],
+      DrawRectangle[Rectangle/Rect[10.0f32, 10.0f32, 80.0f32, 40.0f32],
+        Color/Rgba[0u8, 255u8, 0u8, 255u8]],
+      DrawRectangle[Rectangle/Rect[20.0f32, 20.0f32, 40.0f32, 20.0f32],
+        Color/Rgba[0u8, 0u8, 255u8, 255u8]],
+      DrawRectangleRotated[Rectangle/Rect[70.0f32, 20.0f32, 40.0f32, 20.0f32],
+        Vector2/Vec2[20.0f32, 10.0f32], 0.5f32,
+        Color/Rgba[255u8, 255u8, 0u8, 255u8]],
+      DrawRectangleLines[Rectangle/Rect[20.0f32, 20.0f32, 40.0f32, 20.0f32],
+        1.0f32, Color/Rgba[255u8, 255u8, 255u8, 255u8]],
+      DrawCircle[Vector2/Vec2[160.0f32, 100.0f32], 20.0f32,
+        Color/Rgba[255u8, 255u8, 0u8, 255u8]],
+      DrawTriangle[Vector2/Vec2[200.0f32, 100.0f32],
+        Vector2/Vec2[240.0f32, 100.0f32], Vector2/Vec2[220.0f32, 60.0f32],
+        Color/Rgba[255u8, 0u8, 255u8, 255u8]],
+      DrawText["ksl", 10i32, 160i32, 20i32,
+        Color/Rgba[255u8, 255u8, 255u8, 255u8]],
+      DrawFPS[10i32, 10i32],
+      BeginScissor[0i32, 0i32, 100i32, 100i32],
+      DrawRectangle[Rectangle/Rect[0.0f32, 0.0f32, 10.0f32, 10.0f32],
+        Color/Rgba[255u8, 255u8, 255u8, 255u8]],
+      EndScissor[],
+
+      BeginRenderTexture[target],
+      ClearBackground[Color/Rgba[16u8, 16u8, 16u8, 255u8]],
+      DrawCircle[Vector2/Vec2[80.0f32, 60.0f32], 30.0f32,
+        Color/Rgba[255u8, 128u8, 0u8, 255u8]],
+      EndRenderTexture[],
+      DrawRenderTexture[target, Vector2/Vec2[0.0f32, 0.0f32],
+        Color/Rgba[255u8, 255u8, 255u8, 255u8]],
+      DrawTexture[texture, Vector2/Vec2[0.0f32, 0.0f32],
+        Color/Rgba[255u8, 255u8, 255u8, 255u8]],
+    EndFrame[],
+
+    UnloadRenderTexture[target],
+    UnloadTexture[texture]
+  ]], {
+    (Result/Ok[_], nil),
+    (Result/Err[_], @Panic["打开窗口失败"])
+  }]
+];

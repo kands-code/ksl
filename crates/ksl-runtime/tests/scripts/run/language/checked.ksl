@@ -1,0 +1,34 @@
+# 检查式算术与转换: 结果不可表示时返回 None.
+
+# 算术: 每种宽度与符号组合保留一个溢出分支.
+@Assert[EqualI64[@OptionGet[CheckedAddI64[1, 2], 0], 3], "CheckedAddI64"];
+@Assert[@IsNone[CheckedAddI64[9223372036854775807, 1]], "i64 加法溢出"];
+@Assert[@IsNone[CheckedSubI64[-9223372036854775808, 1]], "i64 减法下溢"];
+@Assert[@IsNone[CheckedMulI64[9223372036854775807, 2]], "i64 乘法溢出"];
+@Assert[EqualI64[@OptionGet[CheckedPowerI64[2, 10u32], 0], 1024], "CheckedPowerI64"];
+@Assert[@IsNone[CheckedPowerI64[2, 63u32]], "i64 幂溢出"];
+@Assert[@IsNone[CheckedAddU8[255u8, 1u8]], "u8 加法溢出"];
+@Assert[@IsNone[CheckedSubU8[0u8, 1u8]], "u8 减法下溢"];
+@Assert[@IsNone[CheckedAddU64[18446744073709551615u64, 1u64]], "u64 加法溢出"];
+@Assert[@IsNone[CheckedMulU64[9223372036854775808u64, 2u64]], "u64 乘法溢出"];
+
+# 整数转换.
+@Assert[EqualU8[@OptionGet[CheckedI64ToU8[255], 0u8], 255u8], "范围内转换"];
+@Assert[@IsNone[CheckedI64ToU8[256]], "I64ToU8 超出范围"];
+@Assert[@IsNone[CheckedI64ToU64[-1]], "I64ToU64 负数"];
+@Assert[@IsNone[CheckedU64ToI64[9223372036854775808u64]], "U64ToI64 超出范围"];
+@Assert[@IsNone[CheckedU32ToU8[256u32]], "U32ToU8 超出范围"];
+
+# 浮点转整数: NaN 与无穷不可表示.
+@Assert[@IsNone[CheckedTruncateF64[SqrtF64[-1.0]]], "NaN 不可转换"];
+@Assert[@IsNone[CheckedTruncateF32[DivideF32[1.0f32, 0.0f32]]], "无穷不可转换"];
+@Assert[@IsNone[CheckedRoundF64[9223372036854775808.0]], "整数转换越界"];
+@Assert[EqualI64[@OptionGet[CheckedTruncateF64[1.9], 0], 1], "向零截断"];
+@Assert[EqualI64[@OptionGet[CheckedRoundF64[0.5], -1], 0], "平局取偶"];
+@Assert[EqualI64[@OptionGet[CheckedCeilingF64[-1.5], 0], -1], "向上取整"];
+@Assert[EqualI64[@OptionGet[CheckedFloorF64[-1.5], 0], -2], "向下取整"];
+
+# 字符转换.
+@Assert[@IsNone[CheckedU32ToChar[1114112u32]], "超出 Unicode 范围"];
+@Assert[@IsNone[CheckedU32ToChar[55296u32]], "代理项不可转换"];
+@Assert[EqualChar[@OptionGet[CheckedU32ToChar[97u32], 'x'], 'a'], "合法标量值"];

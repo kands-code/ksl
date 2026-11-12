@@ -1,0 +1,149 @@
+# 图形纯值: 向量, 矩形, 颜色与碰撞.
+
+@Let[v : Vector2, Vector2/Vec2[3.0f32, 4.0f32]];
+@Assert[EqualF32[Vector2X[v], 3.0f32], "向量的 x 分量"];
+@Assert[EqualF32[Vector2Y[v], 4.0f32], "向量的 y 分量"];
+@Assert[EqualF32[Vector2Length[v], 5.0f32], "向量长度"];
+@Assert[EqualF32[Vector2LengthSquared[v], 25.0f32], "向量长度平方"];
+@Assert[
+  EqualVector2[Vector2Add[v, Vector2/Vec2[1.0f32, 2.0f32]], Vector2/Vec2[4.0f32, 6.0f32]],
+  "向量加法"
+];
+@Assert[
+  EqualVector2[Vector2Sub[v, Vector2/Vec2[1.0f32, 2.0f32]], Vector2/Vec2[2.0f32, 2.0f32]],
+  "向量减法"
+];
+@Assert[
+  EqualVector2[Vector2Scale[v, 2.0f32], Vector2/Vec2[6.0f32, 8.0f32]],
+  "向量缩放"
+];
+@Assert[EqualF32[Vector2Dot[v, Vector2/Vec2[2.0f32, 1.0f32]], 10.0f32], "向量点积"];
+@Assert[
+  LessF32[AbsF32[SubF32[Vector2Length[Vector2Normalize[v]], 1.0f32]], 0.0001f32],
+  "单位向量长度为 1"
+];
+@Assert[
+  EqualF32[Vector2Distance[Vector2/Vec2[0.0f32, 0.0f32], Vector2/Vec2[3.0f32, 4.0f32]], 5.0f32],
+  "向量距离"
+];
+@Assert[
+  EqualVector2[
+    Vector2Lerp[Vector2/Vec2[0.0f32, 0.0f32], Vector2/Vec2[10.0f32, 20.0f32], 0.5f32],
+    Vector2/Vec2[5.0f32, 10.0f32]
+  ],
+  "向量线性插值"
+];
+@Assert[
+  LessF32[
+    AbsF32[
+      SubF32[
+        Vector2Y[Vector2Rotate[Vector2/Vec2[1.0f32, 0.0f32], DivideF32[PiF32[], 2.0f32]]],
+        1.0f32
+      ]
+    ],
+    0.0001f32
+  ],
+  "向量旋转"
+];
+@Assert[
+  @Match[v, { (Vector2/Vec2[x, _], EqualF32[x, 3.0f32]) }],
+  "向量模式匹配"
+];
+
+@Let[r, Rectangle/Rect[10.0f32, 20.0f32, 30.0f32, 40.0f32]];
+@Assert[EqualF32[RectangleX[r], 10.0f32], "矩形的 x"];
+@Assert[EqualF32[RectangleY[r], 20.0f32], "矩形的 y"];
+@Assert[EqualF32[RectangleWidth[r], 30.0f32], "矩形宽度"];
+@Assert[EqualF32[RectangleHeight[r], 40.0f32], "矩形高度"];
+@Assert[
+  EqualVector2[RectangleCenter[r], Vector2/Vec2[25.0f32, 40.0f32]],
+  "矩形中心"
+];
+@Assert[RectangleContainsPoint[r, Vector2/Vec2[10.0f32, 20.0f32]], "矩形包含左上角"];
+@Assert[
+  Not[RectangleContainsPoint[r, Vector2/Vec2[40.1f32, 30.0f32]]],
+  "矩形不含右侧点"
+];
+@Assert[
+  RectangleOverlaps[Rectangle/Rect[0.0f32, 0.0f32, 20.0f32, 20.0f32],
+    Rectangle/Rect[10.0f32, 10.0f32, 20.0f32, 20.0f32]],
+  "矩形重叠"
+];
+@Assert[
+  Not[RectangleOverlaps[Rectangle/Rect[0.0f32, 0.0f32, 10.0f32, 10.0f32],
+    Rectangle/Rect[10.0f32, 0.0f32, 10.0f32, 10.0f32]]],
+  "边缘接触不算重叠"
+];
+@Assert[
+  Not[RectangleOverlaps[Rectangle/Rect[0.0f32, 0.0f32, 20.0f32, 20.0f32],
+    Rectangle/Rect[10.0f32, 10.0f32, -5.0f32, 5.0f32]]],
+  "非正尺寸矩形不算重叠"
+];
+@Assert[
+  Not[RectangleContainsPoint[Rectangle/Rect[0.0f32, 0.0f32, -10.0f32, 10.0f32],
+    Vector2/Vec2[-5.0f32, 5.0f32]]],
+  "非正尺寸矩形不包含点"
+];
+@Let[overlap,
+  @OptionGet[
+    RectangleIntersection[
+      Rectangle/Rect[0.0f32, 0.0f32, 20.0f32, 20.0f32],
+      Rectangle/Rect[10.0f32, 10.0f32, 20.0f32, 20.0f32]
+    ],
+    Rectangle/Rect[0.0f32, 0.0f32, 0.0f32, 0.0f32]
+  ]];
+@Assert[
+  EqualVector2[RectanglePosition[overlap], Vector2/Vec2[10.0f32, 10.0f32]],
+  "矩形交集位置"
+];
+
+@Assert[CircleOverlapsCircle[Vector2/Vec2[0.0f32, 0.0f32], 5.0f32, Vector2/Vec2[6.0f32, 0.0f32],
+  2.0f32], "圆重叠"];
+@Assert[
+  Not[CircleOverlapsCircle[
+    Vector2/Vec2[0.0f32, 0.0f32], 5.0f32, Vector2/Vec2[8.0f32, 0.0f32], 2.0f32
+  ]],
+  "圆分离"
+];
+@Assert[CircleOverlapsRectangle[Vector2/Vec2[5.0f32, 5.0f32], 1.0f32,
+  Rectangle/Rect[0.0f32, 0.0f32, 10.0f32, 10.0f32]], "圆心在矩形内"];
+@Assert[
+  Not[CircleOverlapsRectangle[Vector2/Vec2[12.0f32, 5.0f32], 1.0f32,
+    Rectangle/Rect[0.0f32, 0.0f32, 10.0f32, 10.0f32]]],
+  "圆与矩形分离"
+];
+@Assert[
+  Not[CircleOverlapsRectangle[Vector2/Vec2[0.0f32, 0.0f32], 1.0f32,
+    Rectangle/Rect[10.0f32, 10.0f32, -5.0f32, 5.0f32]]],
+  "圆与非正尺寸矩形不相交"
+];
+@Assert[CircleContainsPoint[Vector2/Vec2[0.0f32, 0.0f32], 5.0f32, Vector2/Vec2[3.0f32, 4.0f32]],
+  "圆包含边界点"];
+@Assert[TriangleContainsPoint[Vector2/Vec2[0.0f32, 0.0f32], Vector2/Vec2[10.0f32, 0.0f32],
+  Vector2/Vec2[0.0f32, 10.0f32], Vector2/Vec2[1.0f32, 1.0f32]], "三角形包含点"];
+@Assert[
+  Not[TriangleContainsPoint[Vector2/Vec2[0.0f32, 0.0f32], Vector2/Vec2[10.0f32, 0.0f32],
+    Vector2/Vec2[0.0f32, 10.0f32], Vector2/Vec2[8.0f32, 8.0f32]]],
+  "三角形不含外部点"
+];
+@Assert[
+  Not[TriangleContainsPoint[Vector2/Vec2[0.0f32, 0.0f32], Vector2/Vec2[0.0f32, 0.0f32],
+    Vector2/Vec2[0.0f32, 0.0f32], Vector2/Vec2[100.0f32, 100.0f32]]],
+  "退化三角形不包含点"
+];
+
+@Let[c, Color/Rgba[10u8, 20u8, 30u8, 255u8]];
+@Assert[EqualU8[ColorR[c], 10u8], "颜色红色通道"];
+@Assert[EqualU8[ColorG[c], 20u8], "颜色绿色通道"];
+@Assert[EqualU8[ColorB[c], 30u8], "颜色蓝色通道"];
+@Assert[EqualU8[ColorA[c], 255u8], "颜色 alpha 通道"];
+@Assert[EqualU32[ColorToU32[c], 0x0A141EFFu32], "颜色打包"];
+@Assert[EqualColor[ColorFromU32[0x0A141EFFu32], c], "颜色解包"];
+@Assert[EqualU8[ColorA[ColorFade[c, 0.5f32]], 128u8], "颜色淡化"];
+@Assert[
+  EqualColor[ColorLerp[Color/Rgba[0u8, 0u8, 0u8, 255u8], Color/Rgba[255u8, 255u8, 255u8, 255u8],
+    0.5f32], Color/Rgba[128u8, 128u8, 128u8, 255u8]],
+  "颜色插值"
+];
+
+@Main[nil];

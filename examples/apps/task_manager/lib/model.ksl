@@ -1,0 +1,224 @@
+# 任务模型: 状态, 任务, 请求, 命令与回复.
+#
+# 存储行格式为 `id|status|priority|title`, 标题不允许包含竖线.
+
+@Data[Status, {
+  Pending[],
+  Done[]
+}];
+
+# Item 的字段依次为 id, title, priority, status.
+@Data[TaskItem, {
+  Item[i64, string, i64, Status]
+}];
+
+@Data[Reply, {
+  Text[string]
+}];
+
+@Data[Request, {
+  ListTasks[],
+  AddTask[string, i64],
+  CompleteTask[i64],
+  RemoveTask[i64],
+  Stats[]
+}];
+
+@Data[Command, {
+  Call[Request, Sender[Reply]]
+}];
+
+@Def[formatStatus, [status : Status] : string,
+  @Match[status, {
+    (/Pending[], "pending"),
+    (/Done[], "done")
+  }]];
+
+@Def[parseStatus, [text : string] : Status,
+  @If[EqualString[text, "done"], Status/Done[], Status/Pending[]]];
+
+@Def[formatLine, [task : TaskItem] : string,
+  @Match[task, {
+    (/Item[id, title, priority, status], @Block[
+      @Let[mark, formatStatus[status]],
+      StringJoin[{f"{id}", "|", mark, "|", f"{priority}", "|", title}]
+    ])
+  }]];
+
+@Def[parseId, [text : string] : Option[i64],
+  @Match[ParseI64[text], {
+    (Result/Ok[id], Option/Some[id]),
+    (Result/Err[_], Option/None[])
+  }]];
+
+@Def[parseTask, [line : string] : Option[TaskItem],
+  @Block[
+    @Let[fields, StringSplit[line, "|"]],
+    @If[EqualU64[@ListLength[fields], 4u64],
+      @OptionAndThen[
+        parseId[@ListGet[fields, 0u64]],
+        @Fn[[id : i64] : Option[TaskItem],
+          @OptionMap[
+            parseId[@ListGet[fields, 2u64]],
+            @Fn[[priority : i64] : TaskItem,
+              TaskItem/Item[id, @ListGet[fields, 3u64], priority, parseStatus[@ListGet[fields, 1u64]]]
+            ]
+          ]
+        ]
+      ],
+      Option/None[]
+    ]
+  ]];
+
+@Def[formatTask, [task : TaskItem] : string,
+  @Match[task, {
+    (/Item[id, title, priority, status], @Block[
+      @Let[mark, formatStatus[status]],
+      @Let[idText, StringPadStart[f"{id}", 3u64, '0']],
+      f"{idText}. [{mark}] {title} (priority={priority})"
+    ])
+  }]];
+
+# 优先级降序, 同优先级按 id 升序.
+@Def[lessTask, [left : TaskItem, right : TaskItem] : bool,
+  @Block[
+    @Let[leftPriority, @DataGet[left, 2u8]],
+    @Let[rightPriority, @DataGet[right, 2u8]],
+    @If[EqualI64[leftPriority, rightPriority],
+      LessI64[@DataGet[left, 0u8], @DataGet[right, 0u8]],
+      GreaterI64[leftPriority, rightPriority]]
+  ]];
+
+@Def[formatList, [tasks : List[TaskItem]] : string,
+  @If[EqualU64[@ListLength[tasks], 0u64],
+    "no tasks",
+    @Block[
+      @Let[sorted, @ListSort[tasks, lessTask]],
+      @Let[lines, @ListMap[sorted, @Fn[[task : TaskItem] : string, formatTask[task]]]],
+      StringJoin[@ListRiffle[lines, "\n", 1u64]]
+    ]
+  ]];
+
+@Def[nextId, [tasks : List[TaskItem]] : i64,
+  @Block[
+    @Let[maxId, @ListFold[
+      tasks,
+      @Fn[[task : TaskItem, acc : i64] : i64, MaxI64[@DataGet[task, 0u8], acc]],
+      0
+    ]],
+    AddI64[maxId, 1]
+  ]];
+
+@Def[addTask, [tasks : List[TaskItem], title : string, priority : i64] : Pair[List[TaskItem], i64],
+  @Block[
+    @Let[id, nextId[tasks]],
+    (@ListAppend[tasks, TaskItem/Item[id, title, priority, Status/Pending[]]], id)
+  ]];
+
+@Def[completeTask, [tasks : List[TaskItem], id : i64] : List[TaskItem],
+  @ListMap[tasks, @Fn[[task : TaskItem] : TaskItem,
+    @Match[task, {
+      (/Item[taskId, title, priority, _status],
+        @If[EqualI64[taskId, id],
+          TaskItem/Item[taskId, title, priority, Status/Done[]],
+          task])
+    }]
+  ]]];
+
+@Def[removeTask, [tasks : List[TaskItem], id : i64] : List[TaskItem],
+  @ListFilter[tasks, @Fn[[task : TaskItem] : bool,
+    @Match[task, {
+      (/Item[taskId, _title, _priority, _status], Not[EqualI64[taskId, id]])
+    }]
+  ]]];
+
+@Def[statsText, [tasks : List[TaskItem]] : string,
+  @Block[
+    @Let[initial : Pair[i64, i64], (0, 0)],
+    @Let[counts, @ListFold[
+      tasks,
+      @Fn[[task : TaskItem, acc : Pair[i64, i64]] : Pair[i64, i64],
+        @Match[task, {
+          (/Item[_id, _title, _priority, status], @Match[status, {
+            (/Pending[], (AddI64[@Fst[acc], 1], @Snd[acc])),
+            (/Done[], (@Fst[acc], AddI64[@Snd[acc], 1]))
+          }])
+        }]
+      ],
+      initial
+    ]],
+    @Let[(pending, done), counts],
+    @Let[total, AddI64[pending, done]],
+    f"total={total} pending={pending} done={done}"
+  ]];
+
+@Def[formatError, [error : FileError] : string,
+  @Match[error, {
+    (FileError/NotFound[path], StringJoin[{"not found: ", path}]),
+    (FileError/PermissionDenied[path], StringJoin[{"permission denied: ", path}]),
+    (FileError/Other[message], message),
+    (_, "I/O error")
+  }]];
+
+@Def[parseAdd, [words : List[string]] : Option[Request],
+  @If[LessU64[@ListLength[words], 3u64],
+    Option/None[],
+    @OptionMap[
+      parseId[@ListGet[words, 1u64]],
+      @Fn[[priority : i64] : Request,
+        @Block[
+          @Let[title, StringJoin[@ListRiffle[@ListDrop[words, 2u64], " ", 1u64]]],
+          Request/AddTask[title, priority]
+        ]
+      ]
+    ]
+  ]];
+
+@Def[parseIdRequest, [words : List[string], kind : string] : Option[Request],
+  @If[LessU64[@ListLength[words], 2u64],
+    Option/None[],
+    @OptionMap[
+      parseId[@ListGet[words, 1u64]],
+      @Fn[[id : i64] : Request,
+        @If[EqualString[kind, "done"], Request/CompleteTask[id], Request/RemoveTask[id]]
+      ]
+    ]
+  ]];
+
+@Def[dispatch, [head : string, words : List[string]] : Option[Request],
+  @Which[
+    {(EqualString[head, "list"], Option/Some[Request/ListTasks[]]),
+     (EqualString[head, "stats"], Option/Some[Request/Stats[]]),
+     (EqualString[head, "add"], parseAdd[words]),
+     (EqualString[head, "done"], parseIdRequest[words, "done"]),
+     (EqualString[head, "remove"], parseIdRequest[words, "remove"])},
+    Option/None[]
+  ]];
+
+@Def[parseRequest, [line : string] : Option[Request],
+  @Block[
+    @Let[words, StringWords[line]],
+    @If[EqualU64[@ListLength[words], 0u64],
+      Option/None[],
+      dispatch[@ListGet[words, 0u64], words]
+    ]
+  ]];
+
+@Export[
+  ^Status,
+  ^TaskItem,
+  ^Reply,
+  ^Request,
+  ^Command,
+  formatLine,
+  parseTask,
+  formatList,
+  addTask,
+  completeTask,
+  removeTask,
+  statsText,
+  formatError,
+  parseId,
+  parseRequest,
+  dispatch
+];

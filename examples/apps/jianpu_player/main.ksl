@@ -1,0 +1,673 @@
+# 简谱播放示例.
+#
+# 记谱与运行说明见 README.md.
+
+@Data[Event, {
+  Note[f64, f64, i32, f64, f32]
+}];
+
+@Data[Voice, {
+  Note[i64, i64, f32, f32]
+}];
+
+@Data[Parser, {
+  State[List[Event], f64, f64, i32, f64, f64]
+}];
+
+@Data[Scan, {
+  Info[i32, i32, i32, i32, bool]
+}];
+
+@Data[Score, {
+  Ready[List[Event], f64, f64, f64]
+}];
+
+@Data[Raw, {
+  State[f64, i32, f64, List[string], f64]
+}];
+
+@Data[Section, {
+  End[List[string], List[string], u64],
+  Endings[List[string], List[string], List[string], List[string], u64]
+}];
+
+@Data[Until, {
+  Found[List[string], List[string]]
+}];
+
+@Data[Prime, {
+  State[i64, i64]
+}];
+
+@Let[SAMPLE_RATE, 22050.0];
+@Let[BUFFER_FRAMES, 4096i64];
+@Let[ATTACK_FRAMES, F64ToF32[MulF64[0.008, SAMPLE_RATE]]];
+@Let[RELEASE_FRAMES, F64ToF32[MulF64[0.03, SAMPLE_RATE]]];
+
+@Def[degree_offset, [degree : i32] : i32,
+  @Which[{
+    (EqualI32[degree, 1i32], 0i32),
+    (EqualI32[degree, 2i32], 2i32),
+    (EqualI32[degree, 3i32], 4i32),
+    (EqualI32[degree, 4i32], 5i32),
+    (EqualI32[degree, 5i32], 7i32),
+    (EqualI32[degree, 6i32], 9i32),
+    (EqualI32[degree, 7i32], 11i32)
+  }, @Panic[f"音级超出 1 到 7: {degree}"]]];
+
+@Def[key_root, [name : string] : i32,
+  @Which[{
+    (EqualString[name, "C"], 60i32),
+    (EqualString[name, "G"], 67i32),
+    (EqualString[name, "D"], 62i32),
+    (EqualString[name, "A"], 69i32),
+    (EqualString[name, "E"], 64i32),
+    (EqualString[name, "F"], 65i32),
+    (EqualString[name, "Bb"], 70i32),
+    (EqualString[name, "Eb"], 63i32),
+    (EqualString[name, "F#"], 66i32)
+  }, @Panic[f"不支持的调号: {name}"]]];
+
+@Def[frequency_of, [midi : i32] : f64,
+  MulF64[440.0,
+    PowerF64[2.0,
+      DivideF64[I32ToF64[SubI32[midi, 69i32]], 12.0]]]];
+
+@Def[scan_chars, [chars : List[char], token : string, degree : i32,
+    accidental : i32, octave : i32, halves : i32, dotted : bool,
+    seen : bool] : Scan,
+  @If[@IsListEmpty[chars],
+    @If[seen,
+      Scan/Info[degree, accidental, octave, halves, dotted],
+      @Panic[f"音符缺少数字: {token}"]],
+    @Block[
+      @Let[c, @ListHead[chars]],
+      @Let[rest, @ListTail[chars]],
+      @If[Not[seen],
+        @Which[{
+          (EqualChar[c, '#'],
+            scan_chars[rest, token, degree, 1i32, octave, halves, dotted,
+              seen]),
+          (EqualChar[c, 'b'],
+            scan_chars[rest, token, degree, -1i32, octave, halves, dotted,
+              seen]),
+          (IsAsciiDigit[c],
+            scan_chars[rest, token,
+              SubI32[U32ToI32[CharToU32[c]], 48i32], accidental, octave,
+              halves, dotted, true])
+        }, @Panic[f"音符缺少数字: {token}"]],
+        @Which[{
+          (EqualChar[c, '\''],
+            scan_chars[rest, token, degree, accidental,
+              AddI32[octave, 1i32], halves, dotted, seen]),
+          (EqualChar[c, ','],
+            scan_chars[rest, token, degree, accidental,
+              SubI32[octave, 1i32], halves, dotted, seen]),
+          (EqualChar[c, '_'],
+            scan_chars[rest, token, degree, accidental, octave,
+              AddI32[halves, 1i32], dotted, seen]),
+          (EqualChar[c, '.'],
+            scan_chars[rest, token, degree, accidental, octave, halves, true,
+              seen])
+        }, @Panic[f"无法识别的音符后缀: {token}"]]
+      ]
+    ]]];
+
+@Def[extend_group, [events : List[Event], end : f64, acc : List[Event]]
+  : List[Event],
+  @If[@IsListEmpty[events],
+    @ListReverse[acc],
+    @Block[
+      @Let[e, @ListHead[events]],
+      @Let[Event/Note[start, duration, midi, freq, gain], e],
+      @If[EqualF64[AddF64[start, duration], end],
+        extend_group[@ListTail[events], end,
+          @ListPrepend[acc,
+            Event/Note[start, AddF64[duration, 1.0], midi, freq, gain]]],
+        @ListFlatten[{@ListReverse[acc], events}]]
+    ]]];
+
+@Def[extend_last, [p : Parser] : Parser,
+  @Block[
+    @Let[Parser/State[events, cursor, bpm, root, gap, arp], p],
+    @If[@IsListEmpty[events],
+      @Panic["减号前没有音符"],
+      @Block[
+        @Let[e, @ListHead[events]],
+        @Let[Event/Note[start, duration, _, _, _], e],
+        Parser/State[extend_group[events, AddF64[start, duration], {}],
+          AddF64[cursor, 1.0], bpm, root, gap, arp]
+      ]]
+  ]];
+
+@Def[add_token, [degree : i32, accidental : i32, octave : i32, halves : i32,
+    dotted : bool, p : Parser] : Parser,
+  @Block[
+    @Let[Parser/State[events, cursor, bpm, root, gap, arp], p],
+    @Let[unit, DivideF64[1.0, Exp2F64[I32ToF64[halves]]]],
+    @Let[duration, @If[dotted, MulF64[unit, 1.5], unit]],
+    @If[EqualI32[degree, 0i32],
+      Parser/State[
+        @ListPrepend[events,
+          Event/Note[cursor, duration, -1i32, 0.0, 0.0f32]],
+        AddF64[cursor, duration], bpm, root, gap, arp],
+      @Block[
+        @Let[midi, AddI32[AddI32[root, degree_offset[degree]],
+          AddI32[MulI32[octave, 12i32], accidental]]],
+        @Let[freq, frequency_of[midi]],
+        Parser/State[
+          @ListPrepend[events,
+            Event/Note[cursor, duration, midi, freq, 0.28f32]],
+          AddF64[cursor, duration], bpm, root, gap, arp]
+      ]]
+  ]];
+
+@Def[scan_parts, [parts : List[string], acc : List[Scan]] : List[Scan],
+  @If[@IsListEmpty[parts],
+    @ListReverse[acc],
+    @Block[
+      @Let[part, @ListHead[parts]],
+      @Let[info, scan_chars[StringToChars[part], part, -1i32, 0i32, 0i32,
+          0i32, false, false]],
+      scan_parts[@ListTail[parts], @ListPrepend[acc, info]]
+    ]]];
+
+@Def[add_chord_notes, [infos : List[Scan], cursor : f64, duration : f64,
+    root : i32, gain : f32, token : string, acc : List[Event]]
+  : List[Event],
+  @If[@IsListEmpty[infos],
+    acc,
+    @Block[
+      @Let[info, @ListHead[infos]],
+      @Let[Scan/Info[degree, accidental, octave, _, _], info],
+      @If[EqualI32[degree, 0i32],
+        @Panic[f"和弦中不能有休止符: {token}"],
+        @Block[
+          @Let[midi, AddI32[AddI32[root, degree_offset[degree]],
+            AddI32[MulI32[octave, 12i32], accidental]]],
+          @Let[freq, frequency_of[midi]],
+          add_chord_notes[@ListTail[infos], cursor, duration, root, gain,
+            token,
+            @ListPrepend[acc,
+              Event/Note[cursor, duration, midi, freq, gain]]]
+        ]]
+    ]]];
+
+@Def[add_chord, [infos : List[Scan], token : string, p : Parser] : Parser,
+  @Block[
+    @Let[Parser/State[events, cursor, bpm, root, gap, arp], p],
+    @Let[count, @ListLength[infos]],
+    @Let[last, @ListGet[infos, SubU64[count, 1u64]]],
+    @Let[Scan/Info[_, _, _, halves, dotted], last],
+    @Let[unit, DivideF64[1.0, Exp2F64[I32ToF64[halves]]]],
+    @Let[duration, @If[dotted, MulF64[unit, 1.5], unit]],
+    @Let[gain, F64ToF32[DivideF64[0.28, SqrtF64[U64ToF64[count]]]]],
+    @Let[notes, add_chord_notes[infos, cursor, duration, root, gain, token,
+      events]],
+    Parser/State[notes, AddF64[cursor, duration], bpm, root, gap, arp]
+  ]];
+
+@Def[add_arpeggio_notes, [infos : List[Scan], index : u64, cursor : f64,
+    duration : f64, step : f64, root : i32, gain : f32, token : string,
+    acc : List[Event]] : List[Event],
+  @If[@IsListEmpty[infos],
+    acc,
+    @Block[
+      @Let[info, @ListHead[infos]],
+      @Let[Scan/Info[degree, accidental, octave, _, _], info],
+      @If[EqualI32[degree, 0i32],
+        @Panic[f"和弦中不能有休止符: {token}"],
+        @Block[
+          @Let[offset, MulF64[U64ToF64[index], step]],
+          @Let[midi, AddI32[AddI32[root, degree_offset[degree]],
+            AddI32[MulI32[octave, 12i32], accidental]]],
+          @Let[freq, frequency_of[midi]],
+          add_arpeggio_notes[@ListTail[infos], AddU64[index, 1u64],
+            cursor, duration, step, root, gain, token,
+            @ListPrepend[acc,
+              Event/Note[AddF64[cursor, offset],
+                SubF64[duration, offset], midi, freq, gain]]]
+        ]]
+    ]]];
+
+@Def[add_arpeggio, [infos : List[Scan], token : string, p : Parser]
+  : Parser,
+  @Block[
+    @Let[Parser/State[events, cursor, bpm, root, gap, arp], p],
+    @Let[count, @ListLength[infos]],
+    @Let[last, @ListGet[infos, SubU64[count, 1u64]]],
+    @Let[Scan/Info[_, _, _, halves, dotted], last],
+    @Let[unit, DivideF64[1.0, Exp2F64[I32ToF64[halves]]]],
+    @Let[duration, @If[dotted, MulF64[unit, 1.5], unit]],
+    @Let[raw_step, MulF64[DivideF64[arp, 1000.0],
+      DivideF64[bpm, 60.0]]],
+    @Let[max_step, @If[GreaterU64[count, 1u64],
+      DivideF64[MulF64[duration, 0.5], U64ToF64[SubU64[count, 1u64]]],
+      duration]],
+    @Let[step, MinF64[raw_step, max_step]],
+    @Let[gain, F64ToF32[DivideF64[0.28, SqrtF64[U64ToF64[count]]]]],
+    @Let[notes, add_arpeggio_notes[infos, 0u64, cursor, duration, step,
+      root, gain, token, events]],
+    Parser/State[notes, AddF64[cursor, duration], bpm, root, gap, arp]
+  ]];
+
+@Def[parse_token, [token : string, p : Parser] : Parser,
+  @If[EqualString[token, "-"],
+    extend_last[p],
+    @Block[
+      @Let[is_arp, StringStartsWith[token, "~"]],
+      @Let[bare, @If[is_arp,
+        StringSlice[token, 1u64, StringLength[token]],
+        token]],
+      @Let[infos, scan_parts[StringSplit[bare, "+"], {}]],
+      @If[EqualU64[@ListLength[infos], 1u64],
+        @Block[
+          @Let[Scan/Info[degree, accidental, octave, halves, dotted],
+            @ListGet[infos, 0u64]],
+          add_token[degree, accidental, octave, halves, dotted, p]
+        ],
+        @If[is_arp,
+          add_arpeggio[infos, bare, p],
+          add_chord[infos, bare, p]
+        ]
+      ]
+    ]]];
+
+@Def[process_tokens, [tokens : List[string], p : Parser] : Parser,
+  @If[@IsListEmpty[tokens],
+    p,
+    process_tokens[@ListTail[tokens],
+      parse_token[@ListHead[tokens], p]]]];
+
+@Def[append_reversed, [acc : List[string], block : List[string]]
+  : List[string],
+  @If[@IsListEmpty[block],
+    acc,
+    append_reversed[@ListPrepend[acc, @ListHead[block]], @ListTail[block]]]];
+
+@Def[take_until_chord_end, [tokens : List[string], acc : List[string]]
+  : Until,
+  @If[@IsListEmpty[tokens],
+    @Panic["和弦缺少 ]"],
+    @Block[
+      @Let[token, @ListHead[tokens]],
+      @If[EqualString[token, "@chord_end"],
+        Until/Found[@ListReverse[acc], @ListTail[tokens]],
+        @If[Or[EqualString[token, "@chord_start"],
+            EqualString[token, "@arp_chord_start"]],
+          @Panic["和弦不能嵌套"],
+          take_until_chord_end[@ListTail[tokens],
+            @ListPrepend[acc, token]]
+        ]
+      ]
+    ]]];
+
+@Def[all_suffix_chars, [chars : List[char]] : bool,
+  @If[@IsListEmpty[chars],
+    true,
+    @If[Or[EqualChar[@ListHead[chars], '_'],
+        EqualChar[@ListHead[chars], '.']],
+      all_suffix_chars[@ListTail[chars]],
+      false]]];
+
+@Def[is_suffix_token, [token : string] : bool,
+  @If[EqualString[token, ""],
+    false,
+    all_suffix_chars[StringToChars[token]]]];
+
+@Def[any_duration_suffix, [tokens : List[string]] : bool,
+  @If[@IsListEmpty[tokens],
+    false,
+    @If[Or[StringContains[@ListHead[tokens], "_"],
+        StringContains[@ListHead[tokens], "."]],
+      true,
+      any_duration_suffix[@ListTail[tokens]]]]];
+
+@Def[group_chords, [tokens : List[string], acc : List[string]]
+  : List[string],
+  @If[@IsListEmpty[tokens],
+    @ListReverse[acc],
+    @Block[
+      @Let[token, @ListHead[tokens]],
+      @Which[{
+        (Or[EqualString[token, "@chord_start"],
+            EqualString[token, "@arp_chord_start"]],
+          @Block[
+            @Let[arp, EqualString[token, "@arp_chord_start"]],
+            @Let[Until/Found[inner, after],
+              take_until_chord_end[@ListTail[tokens], {}]],
+            @If[@IsListEmpty[inner],
+              @Panic["和弦不能为空"],
+              @If[any_duration_suffix[inner],
+                @Panic["和弦时值后缀写在右括号后"],
+                @Block[
+                  @Let[has_suffix, @If[@IsListEmpty[after],
+                    false,
+                    is_suffix_token[@ListHead[after]]]],
+                  @Let[suffix, @If[has_suffix, @ListHead[after], ""]],
+                  @Let[last_index, SubU64[@ListLength[inner], 1u64]],
+                  @Let[inner2, @If[has_suffix,
+                    @ListUpdate[inner, last_index,
+                      StringJoin[{@ListGet[inner, last_index], suffix}]],
+                    inner]],
+                  @Let[after2, @If[has_suffix, @ListTail[after], after]],
+                  @Let[chord,
+                    StringJoin[@ListRiffle[inner2, "+", 1u64]]],
+                  group_chords[after2,
+                    @ListPrepend[acc,
+                      @If[arp, StringJoin[{"~", chord}], chord]]]
+                ]]]
+          ]),
+        (EqualString[token, "@chord_end"],
+          @Panic["多余的 ]"])
+      }, group_chords[@ListTail[tokens], @ListPrepend[acc, token]]]
+    ]]];
+
+# 反复在词法层展开:
+# @start body @end 为简单反复;
+# @start body @first first @end @second second @final 为第一第二结尾.
+
+@Def[section, [tokens : List[string], acc : List[string],
+    stop_final : bool] : Section,
+  @If[@IsListEmpty[tokens],
+    Section/End[acc, {}, 1u64],
+    @Block[
+      @Let[token, @ListHead[tokens]],
+      @Let[rest, @ListTail[tokens]],
+      @Which[{
+        (EqualString[token, "@end"],
+          Section/End[acc, rest, 2u64]),
+        (EqualString[token, "@endx"],
+          @If[@IsListEmpty[rest],
+            @Panic["反复结束标记缺少次数"],
+            @Block[
+              @Let[count_text, @ListHead[rest]],
+              @Match[ParseU64[count_text], {
+                (Result/Ok[count],
+                  @If[LessU64[count, 2u64],
+                    @Panic[f"反复次数至少为 2: {count_text}"],
+                    Section/End[acc, @ListTail[rest], count]]),
+                (Result/Err[_],
+                  @Panic[f"反复次数不是整数: {count_text}"])
+              }]
+            ]]),
+        (EqualString[token, "@final"],
+          @If[stop_final,
+            Section/End[acc, rest, 1u64],
+            section[rest, acc, stop_final]]),
+        (EqualString[token, "@second"],
+          @Panic["第二结尾缺少第一结尾"]),
+        (EqualString[token, "@first"],
+          @Match[section[rest, {}, false], {
+            (Section/End[first_rev, after_first, count],
+              @If[@IsListEmpty[after_first],
+                @Panic["第一结尾不完整: 需要 :| 与 <2>"],
+                @If[Not[EqualString[@ListHead[after_first], "@second"]],
+                  @Panic["第一结尾后需要 <2>"],
+                  @Match[section[@ListTail[after_first], {}, true], {
+                    (Section/End[second_rev, after_second, _],
+                      Section/Endings[acc, first_rev, second_rev,
+                        after_second, count]),
+                    (Section/Endings[_, _, _, _, _],
+                      @Panic["第二结尾内不能再有结尾"])
+                  }]]]),
+            (Section/Endings[_, _, _, _, _],
+              @Panic["第一结尾内不能再有结尾"])
+          }]),
+        (EqualString[token, "@start"],
+          @Match[section[rest, {}, false], {
+            (Section/End[body_rev, after, count],
+              @If[And[EqualU64[count, 1u64], @IsListEmpty[after]],
+                @Panic["反复缺少结束标记 :|"],
+                @Block[
+                  @Let[body, @ListReverse[body_rev]],
+                  @Let[repeated, @ListFlatten[@ListRepeat[body, count]]],
+                  section[after, append_reversed[acc, repeated], stop_final]
+                ]]),
+            (Section/Endings[body_rev, first_rev, second_rev, after, count],
+              @Block[
+                @Let[body, @ListReverse[body_rev]],
+                @Let[first, @ListReverse[first_rev]],
+                @Let[second, @ListReverse[second_rev]],
+                @Let[with_first, @ListFlatten[{body, first}]],
+                @Let[first_part,
+                  @ListFlatten[@ListRepeat[with_first,
+                    SubU64[count, 1u64]]]],
+                @Let[all, @ListFlatten[{first_part, body, second}]],
+                section[after, append_reversed[acc, all], stop_final]
+              ])
+          }])
+      }, section[rest, @ListPrepend[acc, token], stop_final]]
+    ]]];
+
+@Def[expand_repeats, [tokens : List[string]] : List[string],
+  @Match[section[tokens, {}, false], {
+    (Section/End[acc, rest, count],
+      @If[And[EqualU64[count, 1u64], @IsListEmpty[rest]],
+        @ListReverse[acc],
+        @Panic["反复标记不配对"]
+      ]),
+    (Section/Endings[_, _, _, _, _],
+      @Panic["第一结尾只能出现在反复内"])
+  }]];
+
+@Def[normalize_music, [line : string] : string,
+  @Block[
+    @Let[with_start, StringReplaceAll[line, "|:", " @start "]],
+    @Let[with_first, StringReplaceAll[with_start, "<1>", " @first "]],
+    @Let[with_second, StringReplaceAll[with_first, "<2>", " @second "]],
+    @Let[with_final, StringReplaceAll[with_second, "||", " @final "]],
+    @Let[with_endx, StringReplaceAll[with_final, ":|x", " @endx "]],
+    @Let[with_end, StringReplaceAll[with_endx, ":|", " @end "]],
+    @Let[with_arp,
+      StringReplaceAll[with_end, "~[", " @arp_chord_start "]],
+    @Let[with_chord_open,
+      StringReplaceAll[with_arp, "[", " @chord_start "]],
+    @Let[with_chord_close,
+      StringReplaceAll[with_chord_open, "]", " @chord_end "]],
+    StringReplaceAll[with_chord_close, "|", " "]
+  ]];
+
+@Def[collect_lines, [lines : List[string], raw : Raw] : Raw,
+  @If[@IsListEmpty[lines],
+    raw,
+    @Block[
+      @Let[line, StringTrim[@ListHead[lines]]],
+      @Let[rest, @ListTail[lines]],
+      @Let[Raw/State[bpm, root, gap, tokens, arp], raw],
+      @Which[{
+        (EqualString[line, ""], collect_lines[rest, raw]),
+        (StringStartsWith[line, "# "], collect_lines[rest, raw]),
+        (StringStartsWith[line, "//"], collect_lines[rest, raw]),
+        (StringStartsWith[line, "tempo "],
+          @Match[ParseF64[@ListGet[StringWords[line], 1u64]], {
+            (Result/Ok[value],
+              @If[LessOrEqualF64[value, 0.0],
+                @Panic[f"tempo 必须为正数: {value}"],
+                collect_lines[rest,
+                  Raw/State[value, root, gap, tokens, arp]]]),
+            (Result/Err[_], @Panic["tempo 需要数字"])
+          }]),
+        (StringStartsWith[line, "gap "],
+          @Match[ParseF64[@ListGet[StringWords[line], 1u64]], {
+            (Result/Ok[value],
+              @If[LessF64[value, 0.0],
+                @Panic[f"gap 不能为负: {value}"],
+                collect_lines[rest,
+                  Raw/State[bpm, root, value, tokens, arp]]]),
+            (Result/Err[_], @Panic["gap 需要数字"])
+          }]),
+        (StringStartsWith[line, "arp "],
+          @Match[ParseF64[@ListGet[StringWords[line], 1u64]], {
+            (Result/Ok[value],
+              @If[LessF64[value, 0.0],
+                @Panic[f"arp 不能为负: {value}"],
+                collect_lines[rest,
+                  Raw/State[bpm, root, gap, tokens, value]]]),
+            (Result/Err[_], @Panic["arp 需要数字"])
+          }]),
+        (StringStartsWith[line, "key "],
+          collect_lines[rest,
+            Raw/State[bpm, key_root[@ListGet[StringWords[line], 1u64]], gap,
+              tokens, arp]]),
+        (StringStartsWith[line, "meter "], collect_lines[rest, raw])
+      }, @Block[
+        @Let[line_tokens,
+          group_chords[StringWords[normalize_music[line]], {}]],
+        collect_lines[rest,
+          Raw/State[bpm, root, gap,
+            append_reversed[tokens, line_tokens], arp]]
+      ]]
+    ]]];
+
+@Def[parse_score, [text : string] : Score,
+  @Block[
+    @Let[raw, collect_lines[StringLines[text],
+      Raw/State[120.0, 60i32, 35.0, {}, 40.0]]],
+    @Let[Raw/State[bpm, root, gap, tokens, arp], raw],
+    @Let[expanded, expand_repeats[@ListReverse[tokens]]],
+    @Let[parser, process_tokens[expanded,
+      Parser/State[{}, 0.0, bpm, root, gap, arp]]],
+    @Let[Parser/State[events, beats, _, _, _, _], parser],
+    Score/Ready[@ListReverse[events], bpm, gap, beats]
+  ]];
+
+@Def[frame_per_beat, [bpm : f64] : f64,
+  DivideF64[MulF64[60.0, SAMPLE_RATE], bpm]];
+
+@Def[to_voices, [events : List[Event], bpm : f64, gap_ms : f64,
+    acc : List[Voice]] : List[Voice],
+  @If[@IsListEmpty[events],
+    @ListReverse[acc],
+    @Block[
+      @Let[e, @ListHead[events]],
+      @Let[Event/Note[start_beat, duration_beat, midi, freq, gain], e],
+      @If[LessI32[midi, 0i32],
+        to_voices[@ListTail[events], bpm, gap_ms, acc],
+        @Block[
+          @Let[start, RoundF64[MulF64[start_beat, frame_per_beat[bpm]]]],
+          @Let[total,
+            RoundF64[MulF64[duration_beat, frame_per_beat[bpm]]]],
+          @Let[gap_frames, MinI64[
+            RoundF64[MulF64[gap_ms, DivideF64[SAMPLE_RATE, 1000.0]]],
+            RoundF64[MulF64[I64ToF64[total], 0.25]]]],
+          @Let[length, MaxI64[1i64, SubI64[total, gap_frames]]],
+          @Let[step, F64ToF32[DivideF64[
+            MulF64[MulF64[2.0, PiF64[]], freq], SAMPLE_RATE]]],
+          to_voices[@ListTail[events], bpm, gap_ms,
+            @ListPrepend[acc, Voice/Note[start, length, step, gain]]]
+        ]]
+    ]]];
+
+@Def[active_voices, [voices : List[Voice], from : i64, to : i64,
+    acc : List[Voice]] : List[Voice],
+  @If[@IsListEmpty[voices],
+    @ListReverse[acc],
+    @Block[
+      @Let[v, @ListHead[voices]],
+      @Let[Voice/Note[start, length, _, _], v],
+      @Let[end, AddI64[start, length]],
+      @Let[keep, @If[And[LessI64[start, to], GreaterI64[end, from]],
+        @ListPrepend[acc, v],
+        acc]],
+      active_voices[@ListTail[voices], from, to, keep]
+    ]]];
+
+@Def[render_frame, [frame : i64, active : List[Voice]] : f32,
+  @If[@IsListEmpty[active],
+    0.0f32,
+    @Block[
+      @Let[v, @ListHead[active]],
+      @Let[Voice/Note[start, length, step, gain], v],
+      @Let[rest_sample, render_frame[frame, @ListTail[active]]],
+      @If[And[GreaterOrEqualI64[frame, start],
+          LessI64[frame, AddI64[start, length]]],
+        @Block[
+          @Let[rel, SubI64[frame, start]],
+          @Let[rise, MinF32[1.0f32,
+            DivideF32[I64ToF32[rel], ATTACK_FRAMES]]],
+          @Let[fall, MinF32[1.0f32,
+            DivideF32[I64ToF32[SubI64[length, rel]], RELEASE_FRAMES]]],
+          @Let[env, MulF32[MaxF32[0.0f32, rise], MaxF32[0.0f32, fall]]],
+          @Let[phase, MulF32[step, I64ToF32[rel]]],
+          AddF32[MulF32[MulF32[env, gain], SinF32[phase]], rest_sample]
+        ],
+        rest_sample]
+    ]]];
+
+@Def[render_samples, [count : i64, frame : i64, active : List[Voice],
+    acc : List[f32]] : List[f32],
+  @If[EqualI64[count, 0i64],
+    @ListReverse[acc],
+    render_samples[SubI64[count, 1i64], AddI64[frame, 1i64], active,
+      @ListPrepend[acc,
+        ClampF32[render_frame[frame, active], -1.0f32, 1.0f32]]]]];
+
+@Def[play, [stream : AudioStream, voices : List[Voice], cursor : i64,
+    total : i64] : nil,
+  @If[GreaterOrEqualI64[cursor, total],
+    nil,
+    @If[IsAudioStreamProcessed[stream],
+      @Block[
+        @Let[count, MinI64[SubI64[total, cursor], BUFFER_FRAMES]],
+        @Let[active, active_voices[voices, cursor, AddI64[cursor, count],
+          {}]],
+        UpdateAudioStream[stream,
+          render_samples[count, cursor, active, {}]],
+        play[stream, voices, AddI64[cursor, count], total]
+      ],
+      @Block[
+        @Sleep[5u64],
+        play[stream, voices, cursor, total]
+      ]]]];
+
+@Def[prime, [stream : AudioStream, voices : List[Voice], cursor : i64,
+    total : i64, left : i64] : Prime,
+  @Which[{
+    (EqualI64[left, 0i64], Prime/State[cursor, left]),
+    (GreaterOrEqualI64[cursor, total], Prime/State[cursor, left]),
+    (IsAudioStreamProcessed[stream],
+      @Block[
+        @Let[count, MinI64[SubI64[total, cursor], BUFFER_FRAMES]],
+        @Let[active, active_voices[voices, cursor, AddI64[cursor, count],
+          {}]],
+        UpdateAudioStream[stream,
+          render_samples[count, cursor, active, {}]],
+        prime[stream, voices, AddI64[cursor, count], total,
+          SubI64[left, 1i64]]
+      ])
+  }, Prime/State[cursor, left]]];
+
+@Main[
+  @Let[args, Args[]],
+  @Let[path,
+    @If[@IsListEmpty[args],
+      JoinPath[GetModuleDirectory[], "scores/twinkle.jianpu"],
+      @ListGet[args, 0u64]]],
+  @Let[text,
+    @Match[ReadFile[path], {
+      (Result/Ok[value], value),
+      (Result/Err[_], @Panic[f"无法读取 {path}"])
+    }]],
+  @Let[Score/Ready[events, bpm, gap, beats], parse_score[text]],
+  @Let[total, RoundF64[MulF64[beats, frame_per_beat[bpm]]]],
+  @Let[voices, to_voices[events, bpm, gap, {}]],
+  Print[f"曲谱 {path}: {beats:.2} 拍, tempo {bpm:.0}, gap {gap:.0} ms\n"],
+  @Match[InitAudioDevice[], {
+    (Result/Ok[_], nil),
+    (Result/Err[_], @Panic["无法初始化音频设备"])
+  }],
+  SetAudioStreamBufferSizeDefault[4096i32],
+  @Let[stream,
+    @Match[LoadAudioStream[22050u32, 1u32], {
+      (Result/Ok[value], value),
+      (Result/Err[_], @Panic["创建音频流失败"])
+    }]],
+  @Let[Prime/State[start, _], prime[stream, voices, 0i64, total, 2i64]],
+  PlayAudioStream[stream],
+  play[stream, voices, start, total],
+  @Sleep[1000u64],
+  StopAudioStream[stream],
+  UnloadAudioStream[stream],
+  CloseAudioDevice[]
+];

@@ -1,0 +1,130 @@
+# raylib [shapes] example - colors palette.
+#
+# 来源: raylib 6.2 examples/shapes/shapes_colors_palette.c (zlib).
+# 运行: cargo run -p ksl-cli --features raylib -- \
+#   run examples/raylib/shapes/shapes_colors_palette.ksl
+# 鼠标悬停或按住 SPACE 显示颜色名. 关闭窗口退出.
+
+@Let[SCREEN_WIDTH, 800i32];
+@Let[SCREEN_HEIGHT, 450i32];
+@Let[COLOR_COUNT, 21i32];
+@Let[RAYWHITE, Color/Rgba[245u8, 245u8, 245u8, 255u8]];
+@Let[BLACK, Color/Rgba[0u8, 0u8, 0u8, 255u8]];
+@Let[GRAY, Color/Rgba[130u8, 130u8, 130u8, 255u8]];
+@Let[DARKGRAY, Color/Rgba[80u8, 80u8, 80u8, 255u8]];
+@Let[MAROON, Color/Rgba[190u8, 33u8, 55u8, 255u8]];
+@Let[ORANGE, Color/Rgba[255u8, 161u8, 0u8, 255u8]];
+@Let[DARKGREEN, Color/Rgba[0u8, 117u8, 44u8, 255u8]];
+@Let[DARKBLUE, Color/Rgba[0u8, 82u8, 172u8, 255u8]];
+@Let[DARKPURPLE, Color/Rgba[112u8, 31u8, 126u8, 255u8]];
+@Let[DARKBROWN, Color/Rgba[76u8, 63u8, 47u8, 255u8]];
+@Let[RED, Color/Rgba[230u8, 41u8, 55u8, 255u8]];
+@Let[GOLD, Color/Rgba[255u8, 203u8, 0u8, 255u8]];
+@Let[LIME, Color/Rgba[0u8, 158u8, 47u8, 255u8]];
+@Let[BLUE, Color/Rgba[0u8, 121u8, 241u8, 255u8]];
+@Let[VIOLET, Color/Rgba[135u8, 60u8, 190u8, 255u8]];
+@Let[BROWN, Color/Rgba[127u8, 106u8, 79u8, 255u8]];
+@Let[LIGHTGRAY, Color/Rgba[200u8, 200u8, 200u8, 255u8]];
+@Let[PINK, Color/Rgba[255u8, 109u8, 194u8, 255u8]];
+@Let[YELLOW, Color/Rgba[253u8, 249u8, 0u8, 255u8]];
+@Let[GREEN, Color/Rgba[0u8, 228u8, 48u8, 255u8]];
+@Let[SKYBLUE, Color/Rgba[102u8, 191u8, 255u8, 255u8]];
+@Let[PURPLE, Color/Rgba[200u8, 122u8, 255u8, 255u8]];
+@Let[BEIGE, Color/Rgba[211u8, 176u8, 131u8, 255u8]];
+
+@Let[COLORS, {
+  DARKGRAY, MAROON, ORANGE, DARKGREEN, DARKBLUE, DARKPURPLE, DARKBROWN,
+  GRAY, RED, GOLD, LIME, BLUE, VIOLET, BROWN,
+  LIGHTGRAY, PINK, YELLOW, GREEN, SKYBLUE, PURPLE, BEIGE
+}];
+
+@Let[NAMES, {
+  "DARKGRAY", "MAROON", "ORANGE", "DARKGREEN", "DARKBLUE", "DARKPURPLE",
+  "DARKBROWN", "GRAY", "RED", "GOLD", "LIME", "BLUE", "VIOLET", "BROWN",
+  "LIGHTGRAY", "PINK", "YELLOW", "GREEN", "SKYBLUE", "PURPLE", "BEIGE"
+}];
+
+@Def[rect_for, [index : i32] : Rectangle,
+  @Block[
+    @Let[column, ModuloI32[index, 7i32]],
+    @Let[row, QuotientI32[index, 7i32]],
+    @Let[column_f, I32ToF32[column]],
+    @Let[row_f, I32ToF32[row]],
+    Rectangle/Rect[
+      AddF32[20.0f32, AddF32[MulF32[100.0f32, column_f],
+        MulF32[10.0f32, column_f]]],
+      AddF32[80.0f32, AddF32[MulF32[100.0f32, row_f],
+        MulF32[10.0f32, row_f]]],
+      100.0f32,
+      100.0f32
+    ]
+  ]];
+
+@Def[draw_one, [index : i32, mouse : Vector2, show_all : bool] : nil,
+  @Block[
+    @Let[rect, rect_for[index]],
+    @Let[color, @ListGet[COLORS, I32ToU64[index]]],
+    @Let[hovered, RectangleContainsPoint[rect, mouse]],
+    @Let[name, @ListGet[NAMES, I32ToU64[index]]],
+    DrawRectangle[rect, ColorFade[color, @If[hovered, 0.6f32, 1.0f32]]],
+    @If[Or[show_all, hovered],
+      @Block[
+        DrawRectangle[
+          Rectangle/Rect[
+            RectangleX[rect],
+            AddF32[RectangleY[rect], SubF32[RectangleHeight[rect], 26.0f32]],
+            RectangleWidth[rect],
+            20.0f32
+          ],
+          BLACK
+        ],
+        DrawRectangleLines[rect, 6.0f32, ColorFade[BLACK, 0.3f32]],
+        DrawText[
+          name,
+          SubI32[
+            AddI32[I64ToI32[TruncateF32[RectangleX[rect]]],
+              I64ToI32[TruncateF32[RectangleWidth[rect]]]],
+            AddI32[MeasureText[name, 10i32], 12i32]
+          ],
+          I64ToI32[TruncateF32[AddF32[RectangleY[rect],
+            SubF32[RectangleHeight[rect], 20.0f32]]]],
+          10i32,
+          color
+        ]
+      ],
+      nil]
+  ]];
+
+@Def[draw_all, [index : i32, mouse : Vector2, show_all : bool] : nil,
+  @If[GreaterOrEqualI32[index, COLOR_COUNT],
+    nil,
+    @Block[
+      draw_one[index, mouse, show_all],
+      draw_all[AddI32[index, 1i32], mouse, show_all]
+    ]]];
+
+@Def[frame, [] : nil,
+  @If[WindowShouldClose[],
+    nil,
+    @Block[
+      @Let[mouse, GetMousePosition[]],
+      @Let[show_all, IsKeyDown[Key/Space[]]],
+      BeginFrame[],
+      ClearBackground[RAYWHITE],
+      DrawText["raylib colors palette", 28i32, 42i32, 20i32, BLACK],
+      DrawText["press SPACE to see all colors", 620i32, 410i32, 10i32, GRAY],
+      draw_all[0i32, mouse, show_all],
+      EndFrame[],
+      frame[]
+    ]]];
+
+@Main[
+  @Match[@Window[SCREEN_WIDTH, SCREEN_HEIGHT,
+    "raylib [shapes] example - colors palette", {}, @Block[
+      SetTargetFPS[60i32],
+      frame[]
+    ]], {
+    (Result/Ok[_], nil),
+    (Result/Err[_], Print["无法创建窗口\n"])
+  }]
+];

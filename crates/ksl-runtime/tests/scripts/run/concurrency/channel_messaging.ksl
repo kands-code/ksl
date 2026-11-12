@@ -1,0 +1,148 @@
+# Channel 消息: FIFO, 捕获, 请求与回复, 多个 Join 等待者.
+
+@Data[Request, {Query[Sender[string]]}];
+
+@Def[recvI64, [rx : Receiver[i64]] : i64,
+  @Match[@Receive[rx, Option/None[]], {
+    (Result/Ok[message], @Match[message, {
+      (Option/Some[value], value),
+      (Option/None[], 0)
+    }]),
+    (Result/Err[_error], 0)
+  }]];
+
+@Def[recvString, [rx : Receiver[string]] : string,
+  @Match[@Receive[rx, Option/None[]], {
+    (Result/Ok[message], @Match[message, {
+      (Option/Some[value], value),
+      (Option/None[], "")
+    }]),
+    (Result/Err[_error], "")
+  }]];
+
+@Def[sendI64, [tx : Sender[i64], value : i64] : nil,
+  @Match[@Send[tx, value], {
+    (Result/Ok[_], nil),
+    (Result/Err[_], @Panic["发送失败"])
+  }]];
+
+# 函数内的最后一个接收端副本由挂起的接收操作保留.
+@Def[waitLocalChannel, [] : Option[i64],
+  @Block[
+    @Let[(tx : Sender[i64], rx : Receiver[i64]), @Channel[]],
+    @Let[_, @Spawn[@Fn[[] : nil,
+      @Block[
+        @Sleep[10u64],
+        @Let[_, @Match[@Send[tx, 11], {
+          (Result/Ok[_], nil),
+          (Result/Err[_], nil)
+        }]],
+        nil
+      ]]]],
+    @Match[@Receive[rx, Option/Some[200u64]], {
+      (Result/Ok[message], message),
+      (Result/Err[_error], Option/None[])
+    }]
+  ]];
+
+@Main[
+  # 连续投递保持 FIFO.
+  @Let[(numbers_tx : Sender[i64], numbers_rx : Receiver[i64]), @Channel[]],
+  sendI64[numbers_tx, 1],
+  sendI64[numbers_tx, 2],
+  sendI64[numbers_tx, 3],
+  @Let[total, AddI64[AddI64[recvI64[numbers_rx], recvI64[numbers_rx]], recvI64[numbers_rx]]],
+  @Assert[EqualI64[total, 6], "消息按投递顺序取出"],
+
+  # 闭包按定义处捕获.
+  @Let[bias, 10],
+  @Let[addBias, @Fn[[n : i64] : i64, AddI64[bias, n]]],
+  @Let[bias, 20],
+  @Assert[
+    EqualI64[@ResultGet[@Join[@Spawn[addBias, 5]], -1], 15],
+    "闭包按定义处捕获"
+  ],
+
+  # 请求与回复经由两个 Channel.
+  @Let[(request_tx : Sender[Request], request_rx : Receiver[Request]), @Channel[]],
+  @Let[(reply_tx : Sender[string], reply_rx : Receiver[string]), @Channel[]],
+  @Let[server, @Spawn[@Fn[[] : string,
+    @Match[@Receive[request_rx, Option/None[]], {
+      (Result/Ok[message], @Match[message, {
+        (Option/Some[request], @Match[request, {
+          (Request/Query[reply], @Block[
+            @Let[_, @Match[@Send[reply, "ok"], { (Result/Ok[_], nil), (Result/Err[_], nil) }]],
+            "done"
+          ])
+        }]),
+        (Option/None[], "none")
+      }]),
+      (Result/Err[_error], "none")
+    }]]]],
+  @Let[_, @Match[@Send[request_tx, Request/Query[reply_tx]], {
+    (Result/Ok[_], nil),
+    (Result/Err[_], @Panic["发送请求失败"])
+  }]],
+  @Assert[EqualString[recvString[reply_rx], "ok"], "消息携带 Sender 并回复"],
+  @Let[_, @Join[server]],
+
+  # 多个 Join 等待者共享同一结局.
+  @Let[slow, @Spawn[@Fn[[] : i64, @Block[@Sleep[10u64], 7]]]],
+  @Let[waiter, @Fn[[task : Task[i64]] : i64,
+    @Match[@Join[task], { (Result/Ok[value], value), (Result/Err[_e], -1) }]]],
+  @Let[w1, @Spawn[waiter, slow]],
+  @Let[w2, @Spawn[waiter, slow]],
+  @Assert[
+    EqualI64[@ResultGet[@Join[w1], -2], @ResultGet[@Join[w2], -3]],
+    "多个 Join 等待者共享结果"
+  ],
+
+  # 接收端关闭后发送报告 Closed.
+  @Let[(closed_tx : Sender[i64], closed_rx : Receiver[i64]), @Channel[]],
+  @Let[_, @Close[closed_rx]],
+  @Assert[
+    @IsErr[@Send[closed_tx, 5]],
+    "接收端关闭后发送报告错误"
+  ],
+
+  # 发送端全部释放后, 接收端先取完队列再报告 Closed.
+  @Let[(queued_tx : Sender[i64], queued_rx : Receiver[i64]), @Channel[]],
+  @Let[_, @Match[@Send[queued_tx, 9], { (Result/Ok[_], nil), (Result/Err[_], nil) }]],
+  @Let[_, @Close[queued_tx]],
+  @Assert[EqualI64[recvI64[queued_rx], 9], "关闭发送端后仍可取完队列"],
+  @Assert[
+    @Match[@Receive[queued_rx, Option/Some[0u64]], {
+      (Result/Ok[_message], false),
+      (Result/Err[_error], true)
+    }],
+    "队列取完后接收报告 Closed"
+  ],
+
+  # 函数内的发送端随作用域释放, 接收端自动收到关闭.
+  @Let[produced, @Match[@Join[@Spawn[@Fn[[] : Receiver[i64],
+    @Block[
+      @Let[(tx : Sender[i64], rx : Receiver[i64]), @Channel[]],
+      @Let[_, @Match[@Send[tx, 7], { (Result/Ok[_], nil), (Result/Err[_], nil) }]],
+      rx
+    ]]]], {
+    (Result/Ok[receiver], receiver),
+    (Result/Err[_reason], @Panic["生产者失败"])
+  }]],
+  @Assert[EqualI64[recvI64[produced], 7], "任务内发送端释放前消息仍可取"],
+  @Assert[
+    @Match[@Receive[produced, Option/Some[0u64]], {
+      (Result/Ok[_message], false),
+      (Result/Err[_error], true)
+    }],
+    "任务结束后接收端自动关闭"
+  ],
+
+  # 函数内的最后一个接收端副本在等待期间保持开放.
+  @Assert[
+    @Match[waitLocalChannel[], {
+      (Option/Some[value], EqualI64[value, 11]),
+      (Option/None[], false)
+    }],
+    "挂起接收应保留接收端副本"
+  ]
+];

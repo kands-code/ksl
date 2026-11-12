@@ -1,0 +1,90 @@
+# 任务取消, 归属与失败上报.
+
+@Def[waitForever, [] : i64,
+  @Block[
+    @Let[(_tx : Sender[i64], rx : Receiver[i64]), @Channel[]],
+    @Match[@Receive[rx, Option/None[]], {
+      (Result/Ok[message], @Match[message, {
+        (Option/Some[value], value),
+        (Option/None[], 0)
+      }]),
+      (Result/Err[_error], 0)
+    }]
+  ]];
+
+@Def[isCancelled, [reason : ExitReason] : bool,
+  @Match[reason, { (ExitReason/Cancelled[], true), (_, false) }]];
+
+@Main[
+  # 取消等待中的任务; 返回值与 Join 结局.
+  @Let[task, @Spawn[waitForever]],
+  @Assert[@Cancel[task], "取消存活任务返回 true"],
+  @Assert[
+    @Match[@Join[task], {
+      (Result/Ok[_], false),
+      (Result/Err[reason], isCancelled[reason])
+    }],
+    "被取消的任务以 Cancelled 结束"
+  ],
+  @Assert[Not[@Cancel[task]], "取消已结束任务返回 false"],
+
+  # 父任务结束取消未脱离的子任务.
+  @Let[(tx : Sender[Task[i64]], rx : Receiver[Task[i64]]), @Channel[]],
+  @Let[parent, @Spawn[@Fn[[] : nil,
+    @Block[
+      @Let[child, @Spawn[@Fn[[] : i64, @Block[@Sleep[1000u64], 1]]]],
+      @Let[_, @Send[tx, child]],
+      nil
+    ]]]],
+  @Let[child, @Match[@Receive[rx, Option/Some[1000u64]], {
+    (Result/Ok[message], @Match[message, {
+      (Option/Some[task], task),
+      (Option/None[], @Panic["未收到子任务"])
+    }]),
+    (Result/Err[_error], @Panic["未收到子任务"])
+  }]],
+  @Let[_, @Join[parent]],
+  @Assert[
+    @Match[@Join[child], {
+      (Result/Ok[_], false),
+      (Result/Err[reason], isCancelled[reason])
+    }],
+    "父任务结束取消子任务"
+  ],
+
+  # @Detach 的任务不受父任务结束影响.
+  @Let[detacher, @Spawn[@Fn[[] : nil,
+    @Block[
+      @Let[detached, @Spawn[@Fn[[] : i64, @Block[@Sleep[10u64], 7]]]],
+      @Let[_, @Detach[detached]],
+      @Let[_, @Send[tx, detached]],
+      nil
+    ]]]],
+  @Let[survivor, @Match[@Receive[rx, Option/Some[1000u64]], {
+    (Result/Ok[message], @Match[message, {
+      (Option/Some[task], task),
+      (Option/None[], @Panic["未收到分离任务"])
+    }]),
+    (Result/Err[_error], @Panic["未收到分离任务"])
+  }]],
+  @Let[_, @Join[detacher]],
+  @Assert[
+    EqualI64[@ResultGet[@Join[survivor], 0], 7],
+    "分离任务不受父任务结束影响"
+  ],
+
+  # 任务内中止以 Failed 报告.
+  @Assert[
+    StringEndsWith[
+      @Match[@Join[@Spawn[@Fn[[] : nil, @Panic["任务内中止"]]]], {
+        (Result/Ok[_], ""),
+        (Result/Err[reason], @Match[reason, {
+          (/Failed[message], message),
+          (_, "")
+        }])
+      }],
+      "任务内中止"
+    ],
+    "任务内主动中止带说明"
+  ]
+];

@@ -1,0 +1,61 @@
+# 终端原始模式与按键读取.
+#
+# 运行: cargo run -p ksl-cli -- run examples/language/terminal.ksl
+#
+# 画面在提示符下方原地重绘, 每次按键后把光标移回画面首行重画.
+# 退出后画面只留统计结果.
+# 标准输入不是终端时只打印提示后退出.
+
+@Def[padCount, [value : i64] : string, StringPadStart[f"{value}", 4u64, ' ']];
+
+@Def[render, [arrow : i64, chr : i64, other : i64] : string,
+  @Block[
+    @Let[total, AddI64[AddI64[arrow, chr], other]],
+    @Let[totalText, padCount[total]],
+    @Let[arrowText, padCount[arrow]],
+    @Let[chrText, padCount[chr]],
+    @Let[otherText, padCount[other]],
+    StringJoin[{
+      "\u{1b}[1A\r",
+      f"keys={totalText} arrow={arrowText} char={chrText} other={otherText}\u{1b}[K\r\n",
+      "press q to quit\u{1b}[K"
+    }]
+  ]];
+
+@Def[countKeys, [arrow : i64, chr : i64, other : i64] : nil,
+  @Block[
+    Print[render[arrow, chr, other]],
+    @Match[ReadKey[Stdin[]], {
+      (Result/Ok[key], @Match[key, {
+        (KeyEvent/Char[c], @If[EqualChar[c, 'q'],
+          nil,
+          countKeys[arrow, AddI64[chr, 1], other]]),
+        (KeyEvent/Ctrl[c], @If[EqualChar[c, 'c'],
+          nil,
+          countKeys[arrow, chr, AddI64[other, 1]]]),
+        (KeyEvent/Up[], countKeys[AddI64[arrow, 1], chr, other]),
+        (KeyEvent/Down[], countKeys[AddI64[arrow, 1], chr, other]),
+        (KeyEvent/Left[], countKeys[AddI64[arrow, 1], chr, other]),
+        (KeyEvent/Right[], countKeys[AddI64[arrow, 1], chr, other]),
+        (_, countKeys[arrow, chr, AddI64[other, 1]])
+      }]),
+      (Result/Err[_error], nil)
+    }]
+  ]];
+
+@Main[
+  @Match[@WithRawMode[Stdin[], @Block[
+    # 预留两行画面; 渲染时把光标从末行移回首行.
+    Print["\r\n\r\n"],
+    countKeys[0, 0, 0],
+    # 计数器停在提示行末尾, 清掉提示行只留统计结果.
+    Print["\r\u{1b}[K"]
+  ]], {
+    (Result/Ok[_value], nil),
+    (Result/Err[error], @Match[error, {
+      (StdioError/NotATerminal[],
+        Print["按键计数需要终端; 请在交互式终端中运行本示例.\n"]),
+      (_, Print["无法进入原始模式.\n"])
+    }])
+  }]
+];

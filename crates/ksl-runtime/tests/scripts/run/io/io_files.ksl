@@ -1,0 +1,119 @@
+# 文件与目录: 整体读写, 追加, 复制, 重命名与谓词.
+
+@Main[
+  @Let[temp, @ResultGet[GetTempDirectory[], "."]],
+  @Let[bytes_path, JoinPath[temp, "ksl-io-bytes.bin"]],
+  @Let[invalid_path, JoinPath[temp, "ksl-io-invalid.bin"]],
+  @Let[a_path, JoinPath[temp, "ksl-io-a.txt"]],
+  @Let[b_path, JoinPath[temp, "ksl-io-b.bin"]],
+  @Let[c_path, JoinPath[temp, "ksl-io-c.txt"]],
+  @Let[d_path, JoinPath[temp, "ksl-io-d.txt"]],
+  @Let[created_path, JoinPath[temp, "ksl-io-created.txt"]],
+  @Let[missing_path, JoinPath[temp, "ksl-io-missing.txt"]],
+  @Let[dir, JoinPath[temp, "ksl-io-dir"]],
+  @Let[file, JoinPath[dir, "entry.bin"]],
+
+  @Let[_, RemoveFile[bytes_path]],
+  @Let[_, RemoveFile[invalid_path]],
+  @Let[_, RemoveFile[a_path]],
+  @Let[_, RemoveFile[b_path]],
+  @Let[_, RemoveFile[c_path]],
+  @Let[_, RemoveFile[d_path]],
+  @Let[_, RemoveFile[created_path]],
+  @Let[_, RemoveFile[file]],
+  @Let[_, RemoveDirectory[dir]],
+
+  # 整体读写与无效 UTF-8.
+  @Let[_, @ResultGet[WriteFileBytes[bytes_path, {65u8, 66u8, 67u8}],
+    @Panic["写入字节失败"]]],
+  @Let[bytes, @ResultGet[ReadFileBytes[bytes_path], @Panic["读取字节失败"]]],
+  @Assert[EqualU64[@ListLength[bytes], 3u64], "读取字节数"],
+  @Assert[EqualU64[@ResultGet[FileSize[bytes_path], 0u64], 3u64], "文件大小"],
+  @Assert[
+    EqualString[@ResultGet[ReadFile[bytes_path], @Panic["读取文本失败"]], "ABC"],
+    "字节内容转为文本"
+  ],
+  @Let[_, @ResultGet[WriteFileBytes[invalid_path, {255u8}],
+    @Panic["写入无效字节失败"]]],
+  @Assert[
+    @Match[ReadFile[invalid_path], {
+      (Result/Ok[_], false),
+      (Result/Err[error], @Match[error, {
+        (FileError/InvalidUtf8[_], true),
+        (_, false)
+      }])
+    }],
+    "无效 UTF-8 返回 InvalidUtf8"
+  ],
+
+  # 追加与复制.
+  @Let[_, @ResultGet[WriteFile[a_path, "A"], @Panic["写入文本失败"]]],
+  @Let[_, @ResultGet[AppendFile[a_path, "B"], @Panic["追加文本失败"]]],
+  @Assert[
+    EqualString[@ResultGet[ReadFile[a_path], @Panic["读取追加结果失败"]], "AB"],
+    "追加文本"
+  ],
+  @Let[_, @ResultGet[WriteFileBytes[b_path, {65u8}], @Panic["写入字节失败"]]],
+  @Let[_, @ResultGet[AppendFileBytes[b_path, {66u8, 67u8}],
+    @Panic["追加字节失败"]]],
+  @Assert[
+    EqualU64[
+      @ListLength[@ResultGet[ReadFileBytes[b_path], @Panic["读取追加字节失败"]]],
+      3u64
+    ],
+    "追加字节"
+  ],
+  @Let[_, @ResultGet[AppendFile[created_path, "C"], @Panic["追加创建失败"]]],
+  @Assert[
+    EqualString[@ResultGet[ReadFile[created_path], @Panic["读取创建结果失败"]], "C"],
+    "追加可创建文件"
+  ],
+  @Let[_, @ResultGet[CopyFile[a_path, c_path], @Panic["复制失败"]]],
+  @Assert[
+    EqualString[@ResultGet[ReadFile[c_path], @Panic["读取副本失败"]], "AB"],
+    "复制文件"
+  ],
+
+  # 重命名.
+  @Let[_, @ResultGet[WriteFile[c_path, "text"], @Panic["写入重命名源失败"]]],
+  @Let[_, @ResultGet[RenamePath[c_path, d_path], @Panic["重命名失败"]]],
+  @Assert[Not[IsPathExists[c_path]], "重命名后旧路径不存在"],
+  @Assert[
+    EqualString[@ResultGet[ReadFile[d_path], @Panic["读取重命名结果失败"]], "text"],
+    "重命名保留内容"
+  ],
+  @Assert[
+    @Match[RenamePath[missing_path, c_path], {
+      (Result/Ok[_], false),
+      (Result/Err[error], @Match[error, {
+        (FileError/NotFound[_], true),
+        (_, false)
+      }])
+    }],
+    "重命名缺失路径返回 NotFound"
+  ],
+
+  # 目录与谓词.
+  @Let[_, @ResultGet[CreateDirectoryAll[dir], @Panic["创建目录失败"]]],
+  @Let[_, @ResultGet[WriteFileBytes[file, {1u8}], @Panic["写入目录内文件失败"]]],
+  @Let[names, @ResultGet[ListDirectory[dir], @Panic["列出目录失败"]]],
+  @Assert[EqualU64[@ListLength[names], 1u64], "目录条目数"],
+  @Assert[IsDirectory[dir], "目录判定"],
+  @Assert[Not[IsFile[dir]], "目录不是文件"],
+  @Assert[IsFile[file], "文件判定"],
+  @Assert[Not[IsPathExists[missing_path]], "缺失路径不存在"],
+  @Assert[Not[IsFile[missing_path]], "缺失路径不是文件"],
+  @Assert[Not[IsDirectory[missing_path]], "缺失路径不是目录"],
+  @Let[_, @ResultGet[RemoveFile[file], @Panic["删除文件失败"]]],
+  @Assert[Not[IsPathExists[file]], "删除文件"],
+  @Let[_, @ResultGet[RemoveDirectory[dir], @Panic["删除目录失败"]]],
+  @Assert[Not[IsPathExists[dir]], "删除目录"],
+
+  @Let[_, RemoveFile[bytes_path]],
+  @Let[_, RemoveFile[invalid_path]],
+  @Let[_, RemoveFile[a_path]],
+  @Let[_, RemoveFile[b_path]],
+  @Let[_, RemoveFile[c_path]],
+  @Let[_, RemoveFile[d_path]],
+  @Let[_, RemoveFile[created_path]]
+]

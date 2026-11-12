@@ -1,0 +1,150 @@
+# raylib [audio] example - raw stream.
+#
+# 来源: raylib 6.2 examples/audio/audio_raw_stream.c (zlib).
+# 运行: cargo run -p ksl-cli --features raylib,audio -- \
+#   run examples/raylib/audio/audio_raw_stream.ksl
+# 上下键调频率, 左右键调声像. 关闭窗口退出.
+
+@Data[RawState, {
+  State[i32, i32, i32, f32, f64]
+}];
+
+@Data[BufferResult, {
+  Buffer[List[f32], RawState]
+}];
+
+@Let[SCREEN_WIDTH, 800i32];
+@Let[SCREEN_HEIGHT, 450i32];
+@Let[SAMPLE_RATE, 44100i32];
+@Let[BUFFER_SIZE, 4096i64];
+@Let[WINDOW_SIZE, 4410i32];
+@Let[RAYWHITE, Color/Rgba[245u8, 245u8, 245u8, 255u8]];
+@Let[RED, Color/Rgba[230u8, 41u8, 55u8, 255u8]];
+@Let[DARKGRAY, Color/Rgba[80u8, 80u8, 80u8, 255u8]];
+
+@Def[fill_buffer, [remaining : i64, state : RawState, acc : List[f32], now : f64]
+  : BufferResult,
+  @If[EqualI64[remaining, 0i64],
+    BufferResult/Buffer[@ListReverse[acc], state],
+    @Match[state, {
+      (/State[frequency, new_frequency, sine_index, pan, start], @Block[
+        @Let[wavelength, QuotientI32[SAMPLE_RATE, frequency]],
+        @Let[phase, DivideF32[
+          MulF32[MulF32[2.0f32, PiF32[]], I32ToF32[sine_index]],
+          I32ToF32[wavelength]]],
+        @Let[sample, SinF32[phase]],
+        @Let[next_index, AddI32[sine_index, 1i32]],
+        @Let[advance, GreaterOrEqualI32[next_index, wavelength]],
+        @Let[next_frequency2, @If[advance, new_frequency, frequency]],
+        @Let[next_index2, @If[advance, 0i32, next_index]],
+        @Let[next_start, @If[advance, now, start]],
+        fill_buffer[SubI64[remaining, 1i64],
+          RawState/State[next_frequency2, new_frequency, next_index2, pan,
+            next_start],
+          @ListPrepend[acc, sample], now]
+      ])
+    }]]];
+
+@Def[draw_wave, [index : i32, window_start : f64, wavelength : f64] : nil,
+  @If[GreaterOrEqualI32[index, SCREEN_WIDTH],
+    nil,
+    @Block[
+      @Let[step, DivideF64[I32ToF64[WINDOW_SIZE], I32ToF64[SCREEN_WIDTH]]],
+      @Let[t0, AddF64[window_start,
+        MulF64[I32ToF64[index], step]]],
+      @Let[t1, AddF64[t0, step]],
+      @Let[y0, AddF64[250.0,
+        MulF64[50.0, SinF64[DivideF64[
+          MulF64[MulF64[2.0, PiF64[]], t0], wavelength]]]]],
+      @Let[y1, AddF64[250.0,
+        MulF64[50.0, SinF64[DivideF64[
+          MulF64[MulF64[2.0, PiF64[]], t1], wavelength]]]]],
+      DrawLine[
+        Vector2/Vec2[I32ToF32[index], F64ToF32[y0]],
+        Vector2/Vec2[I32ToF32[AddI32[index, 1i32]], F64ToF32[y1]],
+        1.0f32, RED],
+      draw_wave[AddI32[index, 1i32], window_start, wavelength]
+    ]]];
+
+@Def[frame, [stream : AudioStream, state : RawState] : nil,
+  @If[WindowShouldClose[],
+    nil,
+    @Block[
+      @Let[frequency, @DataGet[state, 0u8]],
+      @Let[new_frequency, @DataGet[state, 1u8]],
+      @Let[sine_index, @DataGet[state, 2u8]],
+      @Let[pan, @DataGet[state, 3u8]],
+      @Let[start, @DataGet[state, 4u8]],
+
+      @Let[next_new_frequency,
+        @If[IsKeyDown[Key/Up[]],
+          MinI32[AddI32[new_frequency, 10i32], 12500i32],
+          @If[IsKeyDown[Key/Down[]],
+            MaxI32[SubI32[new_frequency, 10i32], 20i32], new_frequency]]],
+      @Let[next_pan,
+        @If[IsKeyDown[Key/Left[]],
+          ClampF32[SubF32[pan, 0.01f32], -1.0f32, 1.0f32],
+          @If[IsKeyDown[Key/Right[]],
+            ClampF32[AddF32[pan, 0.01f32], -1.0f32, 1.0f32], pan]]],
+      SetAudioStreamPan[stream, next_pan],
+
+      @Let[now, DivideF64[U64ToF64[MonotonicMillis[]], 1000.0]],
+      @Let[current,
+        RawState/State[frequency, next_new_frequency, sine_index, next_pan,
+          start]],
+      @Let[next_state,
+        @If[IsAudioStreamProcessed[stream],
+          @Match[fill_buffer[BUFFER_SIZE, current, {}, now], {
+            (BufferResult/Buffer[samples, updated], @Block[
+              UpdateAudioStream[stream, samples],
+              updated
+            ])
+          }],
+          current]],
+
+      @Let[shown_frequency, @DataGet[next_state, 0u8]],
+      @Let[shown_start, @DataGet[next_state, 4u8]],
+      @Let[elapsed, SubF64[now, shown_start]],
+      @Let[window_start, MulF64[elapsed, I32ToF64[SAMPLE_RATE]]],
+      @Let[wavelength,
+        I32ToF64[QuotientI32[SAMPLE_RATE, shown_frequency]]],
+
+      BeginFrame[],
+      ClearBackground[RAYWHITE],
+      DrawText[f"sine frequency: {shown_frequency}", 580i32, 10i32, 20i32, RED],
+      DrawText[f"pan: {next_pan:.2}", 580i32, 30i32, 20i32, RED],
+      DrawText["Up/down to change frequency", 10i32, 10i32, 20i32, DARKGRAY],
+      DrawText["Left/right to pan", 10i32, 30i32, 20i32, DARKGRAY],
+      draw_wave[0i32, window_start, wavelength],
+      EndFrame[],
+      frame[stream, next_state]
+    ]]];
+
+@Main[
+  @Match[InitAudioDevice[], {
+    (Result/Ok[_], nil),
+    (Result/Err[_], @Panic["无法初始化音频设备"])
+  }],
+  @Match[@Window[SCREEN_WIDTH, SCREEN_HEIGHT,
+    "raylib [audio] example - raw stream", {}, @Block[
+      SetTargetFPS[30i32],
+      SetAudioStreamBufferSizeDefault[4096i32],
+      @Let[stream,
+        @Match[LoadAudioStream[44100u32, 1u32], {
+          (Result/Ok[value], value),
+          (Result/Err[_], @Panic["创建音频流失败"])
+        }]],
+      SetAudioStreamPan[stream, 0.0f32],
+      PlayAudioStream[stream],
+      @Let[now, DivideF64[U64ToF64[MonotonicMillis[]], 1000.0]],
+      frame[stream, RawState/State[440i32, 440i32, 0i32, 0.0f32, now]],
+      UnloadAudioStream[stream]
+    ]], {
+    (Result/Ok[_], nil),
+    (Result/Err[_], @Block[
+      CloseAudioDevice[],
+      @Panic["无法创建窗口"]
+    ])
+  }],
+  CloseAudioDevice[]
+];

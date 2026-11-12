@@ -1,0 +1,11 @@
+# 集合构造的开销.
+#
+# 从 300000 个元素构造集合, 重复 5 轮.
+
+@Def[rounds, [left : i64, xs : List[i64], acc : i64] : i64,
+  @If[LessOrEqualI64[left, 0], acc,
+    rounds[SubI64[left, 1], xs, AddI64[acc, U64ToI64[@SetLength[@SetFromList[xs]]]]]]];
+
+@Let[xs, ListRangeI64[0, 300000, 1u32]];
+@Let[result, rounds[3, xs, 0]];
+@Assert[EqualI64[result, 900000], "结果"];

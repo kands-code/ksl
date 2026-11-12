@@ -1,0 +1,14 @@
+# 字典缺省值读取的开销.
+#
+# 缺省值是非原子表达式, 每次查找经过 Lookup 与匹配, 未命中时求值缺省值.
+
+@Def[build, [n : i64, acc : Dict[i64, i64]] : Dict[i64, i64],
+  @If[LessOrEqualI64[n, 0], acc, build[SubI64[n, 1], @DictPut[acc, n, n]]]];
+
+@Def[scan, [n : i64, d : Dict[i64, i64], acc : i64] : i64,
+  @If[LessOrEqualI64[n, 0], acc,
+    scan[SubI64[n, 1], d, AddI64[acc, @DictGet[d, AddI64[n, 200000], AddI64[n, 1]]]]]];
+
+@Let[d, build[100000, @Dict[]]];
+@Let[result, scan[100000, d, 0]];
+@Assert[EqualI64[result, 5000150000], "结果"];

@@ -1,0 +1,126 @@
+# raylib [audio] example - music stream.
+#
+# 来源: raylib 6.2 examples/audio/audio_music_stream.c (zlib).
+# 运行: cargo run -p ksl-cli --features raylib,audio -- \
+#   run examples/raylib/audio/audio_music_stream.ksl
+# SPACE 重新播放, P 暂停/恢复, 左右键调声像, 上下键调音量. 关闭窗口退出.
+# 音乐为 country.mp3, 来源见 ../resources/NOTICE.md.
+
+@Data[MusicState, {
+  State[f32, bool, f32]
+}];
+
+@Let[SCREEN_WIDTH, 800i32];
+@Let[SCREEN_HEIGHT, 450i32];
+@Let[RAYWHITE, Color/Rgba[245u8, 245u8, 245u8, 255u8]];
+@Let[LIGHTGRAY, Color/Rgba[200u8, 200u8, 200u8, 255u8]];
+@Let[GRAY, Color/Rgba[130u8, 130u8, 130u8, 255u8]];
+@Let[DARKGRAY, Color/Rgba[80u8, 80u8, 80u8, 255u8]];
+@Let[DARKBLUE, Color/Rgba[0u8, 82u8, 172u8, 255u8]];
+@Let[DARKGREEN, Color/Rgba[0u8, 117u8, 44u8, 255u8]];
+@Let[MAROON, Color/Rgba[190u8, 33u8, 55u8, 255u8]];
+@Let[MUSIC_PATH,
+  JoinPath[GetModuleDirectory[], "../resources/audio/country.mp3"]];
+
+@Def[draw_bar, [x : f32, y : f32, width : f32, value : f32] : nil,
+  @Block[
+    DrawRectangle[Rectangle/Rect[x, y, width, 12.0f32], LIGHTGRAY],
+    DrawRectangle[Rectangle/Rect[x, y, MulF32[width, value], 12.0f32], MAROON],
+    DrawRectangleLines[Rectangle/Rect[x, y, width, 12.0f32], 1.0f32, GRAY]
+  ]];
+
+@Def[frame, [music : Music, state : MusicState] : nil,
+  @If[WindowShouldClose[],
+    nil,
+    @Block[
+      @Let[pan, @DataGet[state, 0u8]],
+      @Let[paused, @DataGet[state, 1u8]],
+      @Let[volume, @DataGet[state, 2u8]],
+
+      @Let[next_pan,
+        @If[IsKeyDown[Key/Left[]], ClampF32[SubF32[pan, 0.05f32], -1.0f32, 1.0f32],
+          @If[IsKeyDown[Key/Right[]],
+            ClampF32[AddF32[pan, 0.05f32], -1.0f32, 1.0f32], pan]]],
+      @Let[next_volume,
+        @If[IsKeyDown[Key/Down[]],
+          ClampF32[SubF32[volume, 0.05f32], 0.0f32, 1.0f32],
+          @If[IsKeyDown[Key/Up[]],
+            ClampF32[AddF32[volume, 0.05f32], 0.0f32, 1.0f32], volume]]],
+      @Let[next_paused, @If[IsKeyPressed[Key/P[]], Not[paused], paused]],
+
+      @If[IsKeyPressed[Key/Space[]],
+        @Block[StopMusic[music], PlayMusic[music]],
+        nil],
+      @If[IsKeyPressed[Key/P[]],
+        @If[next_paused, PauseMusic[music], ResumeMusic[music]],
+        nil],
+      SetMusicPan[music, next_pan],
+      SetMusicVolume[music, next_volume],
+
+      @Let[length, GetMusicTimeLength[music]],
+      @Let[played, GetMusicTimePlayed[music]],
+      @Let[time_played,
+        @If[GreaterF32[length, 0.0f32],
+          ClampF32[DivideF32[played, length], 0.0f32, 1.0f32],
+          0.0f32]],
+
+      BeginFrame[],
+      ClearBackground[RAYWHITE],
+      DrawText["MUSIC SHOULD BE PLAYING!", 255i32, 150i32, 20i32, LIGHTGRAY],
+
+      DrawText["LEFT-RIGHT for PAN CONTROL", 320i32, 74i32, 10i32, DARKBLUE],
+      DrawRectangle[Rectangle/Rect[300.0f32, 100.0f32, 200.0f32, 12.0f32],
+        LIGHTGRAY],
+      DrawRectangleLines[Rectangle/Rect[300.0f32, 100.0f32, 200.0f32, 12.0f32],
+        1.0f32, GRAY],
+      DrawRectangle[Rectangle/Rect[
+        SubF32[AddF32[300.0f32,
+          MulF32[DivideF32[AddF32[next_pan, 1.0f32], 2.0f32], 200.0f32]], 5.0f32],
+        92.0f32, 10.0f32, 28.0f32], DARKGRAY],
+
+      draw_bar[200.0f32, 200.0f32, 400.0f32, time_played],
+
+      DrawText["PRESS SPACE TO RESTART MUSIC", 215i32, 250i32, 20i32, LIGHTGRAY],
+      DrawText["PRESS P TO PAUSE/RESUME MUSIC", 208i32, 280i32, 20i32,
+        LIGHTGRAY],
+
+      DrawText["UP-DOWN for VOLUME CONTROL", 320i32, 334i32, 10i32, DARKGREEN],
+      DrawRectangle[Rectangle/Rect[300.0f32, 360.0f32, 200.0f32, 12.0f32],
+        LIGHTGRAY],
+      DrawRectangleLines[Rectangle/Rect[300.0f32, 360.0f32, 200.0f32, 12.0f32],
+        1.0f32, GRAY],
+      DrawRectangle[Rectangle/Rect[
+        SubF32[AddF32[300.0f32, MulF32[next_volume, 200.0f32]], 5.0f32],
+        352.0f32, 10.0f32, 28.0f32], DARKGRAY],
+
+      EndFrame[],
+      frame[music, MusicState/State[next_pan, next_paused, next_volume]]
+    ]]];
+
+@Main[
+  @Match[InitAudioDevice[], {
+    (Result/Ok[_], nil),
+    (Result/Err[_], @Panic["无法初始化音频设备"])
+  }],
+  @Match[@Window[SCREEN_WIDTH, SCREEN_HEIGHT,
+    "raylib [audio] example - music stream", {}, @Block[
+      SetTargetFPS[30i32],
+      @Let[music,
+        @Match[LoadMusic[MUSIC_PATH], {
+          (Result/Ok[value], value),
+          (Result/Err[_], @Panic["加载 country.mp3 失败"])
+        }]],
+      SetMusicPan[music, 0.0f32],
+      SetMusicVolume[music, 0.8f32],
+      PlayMusic[music],
+      frame[music, MusicState/State[0.0f32, false, 0.8f32]],
+      UnloadMusic[music]
+    ]], {
+    (Result/Ok[_], nil),
+    (Result/Err[_], @Block[
+      CloseAudioDevice[],
+      @Panic["无法创建窗口"]
+    ])
+  }],
+  CloseAudioDevice[]
+];

@@ -1,0 +1,41 @@
+# 任务存储: 逐行文本的读写.
+
+@Use[{^TaskItem, ^Status, parseTask, formatLine}, "model"];
+
+@Def[parseTasks, [lines : List[string], acc : List[TaskItem]] : Result[List[TaskItem], FileError],
+  @If[EqualU64[@ListLength[lines], 0u64],
+    Result/Ok[acc],
+    @Block[
+      @Let[line, @ListGet[lines, 0u64]],
+      @Match[parseTask[line], {
+        (Option/Some[task], parseTasks[@ListTail[lines], @ListAppend[acc, task]]),
+        (Option/None[], Result/Err[FileError/Other["invalid task line"]])
+      }]
+    ]]];
+
+@Def[load, [path : string] : Result[List[TaskItem], FileError],
+  @Block[
+    @Let[empty : List[TaskItem], {}],
+    @Match[ReadFile[path], {
+      (Result/Ok[text], @Block[
+        @Let[lines, @ListFilter[
+          StringLines[text],
+          @Fn[[line : string] : bool, Not[EqualString[line, ""]]]
+        ]],
+        parseTasks[lines, empty]
+      ]),
+      (Result/Err[error], @Match[error, {
+        (FileError/NotFound[_], Result/Ok[empty]),
+        (_, Result/Err[error])
+      }])
+    }]
+  ]];
+
+@Def[save, [path : string, tasks : List[TaskItem]] : Result[nil, FileError],
+  @Block[
+    @Let[lines, @ListMap[tasks, @Fn[[task : TaskItem] : string, formatLine[task]]]],
+    @Let[text, StringJoin[@ListRiffle[lines, "\n", 1u64]]],
+    WriteFile[path, text]
+  ]];
+
+@Export[load, save, ^TaskItem, ^Status];

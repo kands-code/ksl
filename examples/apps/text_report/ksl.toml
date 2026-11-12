@@ -1,0 +1,2 @@
+entry = "main.ksl"
+libraries = ["lib/text_stats.ksl"]

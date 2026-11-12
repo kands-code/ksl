@@ -1,0 +1,14 @@
+# 几何模块: 导出 Shape 类型与面积函数.
+
+@Data[Shape, {
+  Circle[f64],
+  Rect[f64, f64]
+}];
+
+@Def[area, [shape : Shape] : f64,
+  @Match[shape, {
+    (/Circle[radius], MulF64[3.141592653589793, MulF64[radius, radius]]),
+    (/Rect[width, height], MulF64[width, height])
+  }]];
+
+@Export[area, ^Shape];

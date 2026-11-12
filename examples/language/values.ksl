@@ -1,0 +1,38 @@
+# 值, 绑定, 字面值与格式化输出.
+#
+# 运行: cargo run -p ksl-cli -- run examples/language/values.ksl
+
+@Let[count, 3i64];
+@Let[price, 19.5f64];
+@Let[total, MulF64[I64ToF64[count], price]];
+@Let[label, f"{count} x {price} = {total}"];
+Print[StringJoin[{label, "\n"}]];
+
+# 整数除法向负无穷取整, 截断除法向零取整; 余数与取模的符号规则不同.
+@Let[floorDivision, DivideI64[7, 2]];
+@Let[truncDivision, QuotientI64[-7, 2]];
+@Let[remainder, RemainderI64[-7, 2]];
+@Let[modulo, ModuloI64[-7, 2]];
+Print[f"divide={floorDivision} quotient={truncDivision} remainder={remainder} modulo={modulo}\n"];
+
+# 浮点遵循 IEEE 754, 不因除零或负数开方报错.
+@Let[ratio : f64, DivideF64[1.0, 3.0]];
+@Let[infinity, DivideF64[1.0, 0.0]];
+@Let[infinite, IsInfiniteF64[infinity]];
+Print[f"ratio={ratio:.3} infinite={infinite}\n"];
+
+# 字符, 字符串与布尔值都是独立类型.
+@Let[letter, 'k'];
+@Let[word, "ksl"];
+@Let[ready, And[true, Not[false]]];
+Print[f"letter={letter} word={word} ready={ready}\n"];
+
+# 无后缀整数是 i64, 无后缀浮点是 f64; 显式转换不做隐式提升.
+@Let[narrow : i32, I64ToI32[42i64]];
+@Let[truncated, TruncateF64[3.9]];
+@Let[padded, StringPadStart[f"{narrow}", 4u64, '0']];
+Print[f"narrow={narrow} truncated={truncated} padded={padded}\n"];
+
+# 条件表达式要求两个分支类型一致.
+@Let[parity, @If[EqualI64[ModuloI64[count, 2i64], 0i64], "even", "odd"]];
+Print[f"count is {parity}\n"];

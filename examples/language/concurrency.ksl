@@ -1,0 +1,38 @@
+# 任务, Channel 与 Join.
+#
+# 运行: cargo run -p ksl-cli -- run examples/language/concurrency.ksl
+
+@Def[send_value, [tx : Sender[i64], value : i64] : nil,
+  @Match[@Send[tx, value], {
+    (Result/Ok[_], nil),
+    (Result/Err[_], @Panic["send failed"])
+  }]];
+
+@Def[produce, [tx : Sender[i64], next : i64] : i64,
+  @If[GreaterI64[next, 5i64],
+    SubI64[next, 1i64],
+    @Block[
+      send_value[tx, next],
+      @Sleep[10u64],
+      produce[tx, AddI64[next, 1i64]]
+    ]]];
+
+@Def[consume, [rx : Receiver[i64], acc : i64] : i64,
+  @Match[@Receive[rx, Option/None[]], {
+    (Result/Ok[message], @Match[message, {
+      (Option/Some[value], consume[rx, AddI64[acc, value]]),
+      (Option/None[], acc)
+    }]),
+    (Result/Err[_error], acc)
+  }]];
+
+@Main[
+  @Let[(tx : Sender[i64], rx : Receiver[i64]), @Channel[]],
+  @Let[worker, @Spawn[@Fn[[] : i64, produce[tx, 1i64]]]],
+  @Let[total, consume[rx, 0i64]],
+  @Let[produced, @Match[@Join[worker], {
+    (Result/Ok[value], value),
+    (Result/Err[_reason], -1i64)
+  }]],
+  Print[f"received={total} produced={produced}\n"]
+];

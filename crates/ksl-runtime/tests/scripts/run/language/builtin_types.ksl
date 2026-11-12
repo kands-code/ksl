@@ -1,0 +1,32 @@
+# 内置类型: 构造器, 错误变体与任务边界.
+
+@Let[cancelled, ExitReason/Cancelled[]];
+@Let[key, KeyEvent/Char['a']];
+@Let[stdio_error : StdioError, StdioError/NotATerminal[]];
+@Let[channel_error, ChannelError/Closed[]];
+
+@Assert[
+  @Match[cancelled, { (ExitReason/Cancelled[], true), (_, false) }],
+  "退出原因构造器"
+];
+@Assert[
+  @Match[key, { (KeyEvent/Char[_], true), (_, false) }],
+  "按键类型"
+];
+@Assert[
+  @Match[stdio_error, { (StdioError/NotATerminal[], true), (_, false) }],
+  "标准 IO 错误类型"
+];
+@Assert[
+  @Match[channel_error, { (ChannelError/Closed[], true), (_, false) }],
+  "Channel 错误类型"
+];
+
+# 任务体内的数值后缀在运行时保持.
+@Main[
+  @Let[byte, @Fn[[] : u8, @Block[@Let[n : u8, 1u8], n]]],
+  @Assert[
+    EqualU8[@ResultGet[@Join[@Spawn[byte]], 0u8], 1u8],
+    "任务体内的 u8 后缀保留"
+  ]
+];

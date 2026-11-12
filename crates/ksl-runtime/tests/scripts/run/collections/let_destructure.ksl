@@ -1,0 +1,28 @@
+# @Let 解构: Pair 与单变体 Data.
+
+@Let[(left : i64, right : string), (1, "x")];
+@Assert[EqualI64[left, 1], "Pair 左侧"];
+@Assert[EqualString[right, "x"], "Pair 右侧"];
+
+@Let[(first, second), (1, "y")];
+@Assert[EqualI64[first, 1], "无标注 Pair 左侧"];
+@Assert[EqualString[second, "y"], "无标注 Pair 右侧"];
+
+@Let[(_, kept), (1, 2)];
+@Assert[EqualI64[kept, 2], "Pair 丢弃左侧"];
+
+@Data[Person, { Init[string, u8] }];
+
+@Let[Person/Init[name : string, age : u8], Person/Init["Kevin", 24u8]];
+@Assert[EqualString[name, "Kevin"], "Data 字段 name"];
+@Assert[EqualU8[age, 24u8], "Data 字段 age"];
+
+@Let[Person/Init[nickname, years], Person/Init["Amy", 30u8]];
+@Assert[EqualString[nickname, "Amy"], "无标注 Data 字段 name"];
+@Assert[EqualU8[years, 30u8], "无标注 Data 字段 age"];
+
+@Let[local, @Block[
+  @Let[(p, q : i64), (3, 4)],
+  AddI64[p, q]
+]];
+@Assert[EqualI64[local, 7], "局部 Pair 解构"];

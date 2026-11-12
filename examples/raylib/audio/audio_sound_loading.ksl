@@ -1,0 +1,57 @@
+# raylib [audio] example - sound loading.
+#
+# 来源: raylib 6.2 examples/audio/audio_sound_loading.c (zlib).
+# 运行: cargo run -p ksl-cli --features raylib,audio -- \
+#   run examples/raylib/audio/audio_sound_loading.ksl
+# SPACE 播放 WAV, ENTER 播放 OGG. 关闭窗口退出.
+
+@Let[SCREEN_WIDTH, 800i32];
+@Let[SCREEN_HEIGHT, 450i32];
+@Let[RAYWHITE, Color/Rgba[245u8, 245u8, 245u8, 255u8]];
+@Let[LIGHTGRAY, Color/Rgba[200u8, 200u8, 200u8, 255u8]];
+@Let[RESOURCE_DIR, JoinPath[GetModuleDirectory[], "../resources/audio"]];
+
+@Def[frame, [sound : Sound, ogg : Sound] : nil,
+  @If[WindowShouldClose[],
+    nil,
+    @Block[
+      @If[IsKeyPressed[Key/Space[]], PlaySound[sound], nil],
+      @If[IsKeyPressed[Key/Enter[]], PlaySound[ogg], nil],
+      BeginFrame[],
+      ClearBackground[RAYWHITE],
+      DrawText["Press SPACE to PLAY the WAV sound!", 200i32, 180i32, 20i32,
+        LIGHTGRAY],
+      DrawText["Press ENTER to PLAY the OGG sound!", 200i32, 220i32, 20i32,
+        LIGHTGRAY],
+      EndFrame[],
+      frame[sound, ogg]
+    ]]];
+
+@Main[
+  @Match[InitAudioDevice[], {
+    (Result/Ok[_], nil),
+    (Result/Err[_], @Panic["无法初始化音频设备"])
+  }],
+  @Match[@Window[SCREEN_WIDTH, SCREEN_HEIGHT,
+    "raylib [audio] example - sound loading", {}, @Block[
+      SetTargetFPS[60i32],
+      @Let[sound, @Match[LoadSound[JoinPath[RESOURCE_DIR, "sound.wav"]], {
+        (Result/Ok[value], value),
+        (Result/Err[_], @Panic["加载 WAV 失败"])
+      }]],
+      @Let[ogg, @Match[LoadSound[JoinPath[RESOURCE_DIR, "target.ogg"]], {
+        (Result/Ok[value], value),
+        (Result/Err[_], @Panic["加载 OGG 失败"])
+      }]],
+      frame[sound, ogg],
+      UnloadSound[sound],
+      UnloadSound[ogg]
+    ]], {
+    (Result/Ok[_], nil),
+    (Result/Err[_], @Block[
+      CloseAudioDevice[],
+      @Panic["无法创建窗口"]
+    ])
+  }],
+  CloseAudioDevice[]
+];

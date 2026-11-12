@@ -1,0 +1,8 @@
+# 列表过滤的开销.
+#
+# `@ListFilter` 每个元素经过一次闭包调用, 结果重新构建列表.
+
+@Let[xs, ListRangeI64[0, 600000, 1u32]];
+@Let[kept, @ListFilter[xs, @Fn[[x : i64] : bool, EqualI64[ModuloI64[x, 3], 0]]]];
+@Let[result, @ListLength[kept]];
+@Assert[EqualU64[result, 200000u64], "结果"];

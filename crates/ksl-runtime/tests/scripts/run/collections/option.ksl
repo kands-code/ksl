@@ -1,0 +1,14 @@
+# Option: 映射, 串联与默认值.
+
+@Let[some : Option[i64], Option/Some[7]];
+@Let[none : Option[i64], Option/None[]];
+@Let[mapped, @OptionMap[some, @Fn[[x : i64] : i64, MulI64[x, 2]]]];
+@Let[chained, @OptionAndThen[some, @Fn[[x : i64] : Option[i64], Option/Some[AddI64[x, 1]]]]];
+@Assert[EqualI64[@OptionGet[mapped, 0], 14], "Option 映射取回值"];
+@Assert[EqualI64[@OptionGet[chained, 0], 8], "Option 串联取回值"];
+@Assert[EqualI64[@OptionGet[none, 42], 42], "空 Option 取默认值"];
+@Assert[EqualBool[@IsNone[none], true], "None 判定"];
+@Assert[
+  EqualI64[@OptionGet[some, DivideI64[1, 0]], 7],
+  "Option 缺省值不参与求值"
+];

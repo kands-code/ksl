@@ -1,0 +1,37 @@
+# 具名函数, 递归, 闭包与互递归.
+#
+# 运行: cargo run -p ksl-cli -- run examples/language/functions.ksl
+
+@Def[factorial, [n : i64] : i64,
+  @If[LessOrEqualI64[n, 1], 1, MulI64[n, factorial[SubI64[n, 1]]]]];
+
+@Def[fib, [n : i64] : i64,
+  @If[LessI64[n, 2], n, AddI64[fib[SubI64[n, 1]], fib[SubI64[n, 2]]]]];
+
+# 尾递归不增长调用栈.
+@Def[sum_to, [n : i64, acc : i64] : i64,
+  @If[EqualI64[n, 0], acc, sum_to[SubI64[n, 1], AddI64[acc, n]]]];
+
+@Let[fact, factorial[6]];
+@Let[fib10, fib[10]];
+@Let[sum100, sum_to[100, 0]];
+Print[f"factorial[6]={fact} fib[10]={fib10} sum_to[100]={sum100}\n"];
+
+# 闭包按定义时刻的值捕获自由变量.
+@Let[bias, 10];
+@Let[add_bias, @Fn[[n : i64] : i64, AddI64[bias, n]]];
+@Let[bias, 20];
+@Let[captured, add_bias[5]];
+Print[f"closure captured bias=10: {captured}\n"];
+
+# 互递归用 @Fix 把一组定义放在同一个作用域.
+@Fix[
+  @Def[is_even, [n : i64] : bool,
+    @If[EqualI64[n, 0], true, is_odd[SubI64[n, 1]]]],
+  @Def[is_odd, [n : i64] : bool,
+    @If[EqualI64[n, 0], false, is_even[SubI64[n, 1]]]]
+];
+
+@Let[even, is_even[10]];
+@Let[odd, is_odd[10]];
+Print[f"is_even[10]={even} is_odd[10]={odd}\n"];
