@@ -1,0 +1,11 @@
+# 列表排序的开销.
+#
+# 对 60000 个打散的键排序, 每个比较都经过一次闭包调用.
+
+# @result 60000
+
+@Let[xs, ListRangeI64[0, 60000, 1u32]];
+@Let[keys, @ListMap[xs, @Fn[[x : i64] : i64, ModuloI64[MulI64[x, 2654435761], 1000003]]]];
+@Let[sorted, @ListSort[keys, @Fn[[a : i64, b : i64] : bool, LessI64[a, b]]]];
+@Let[result, @ListLength[sorted]];
+Print[f"{result}\n"];

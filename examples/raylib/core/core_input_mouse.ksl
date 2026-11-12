@@ -1,0 +1,53 @@
+# raylib [core] example - input mouse.
+#
+# 来源: raylib 6.2 examples/core/core_input_mouse.c (zlib).
+# 运行: cargo run -p ksl-cli --features raylib -- \
+#   run examples/raylib/core/core_input_mouse.ksl
+# 鼠标移动小球, 点击不同按钮改变颜色. 关闭窗口退出.
+# 官方示例的 H 键隐藏光标未移植, 当前没有光标显隐接口.
+
+@Let[SCREEN_WIDTH, 800i32];
+@Let[SCREEN_HEIGHT, 450i32];
+@Let[RAYWHITE, Color/Rgba[245u8, 245u8, 245u8, 255u8]];
+@Let[DARKGRAY, Color/Rgba[80u8, 80u8, 80u8, 255u8]];
+@Let[MAROON, Color/Rgba[190u8, 33u8, 55u8, 255u8]];
+@Let[LIME, Color/Rgba[0u8, 158u8, 47u8, 255u8]];
+@Let[DARKBLUE, Color/Rgba[0u8, 82u8, 172u8, 255u8]];
+@Let[PURPLE, Color/Rgba[200u8, 122u8, 255u8, 255u8]];
+@Let[YELLOW, Color/Rgba[253u8, 249u8, 0u8, 255u8]];
+@Let[ORANGE, Color/Rgba[255u8, 161u8, 0u8, 255u8]];
+@Let[BEIGE, Color/Rgba[211u8, 176u8, 131u8, 255u8]];
+
+@Def[frame, [ball_color : Color] : nil,
+  @If[WindowShouldClose[],
+    nil,
+    @Block[
+      @Let[next_color,
+        @If[IsMouseButtonPressed[MouseButton/Left[]], MAROON,
+          @If[IsMouseButtonPressed[MouseButton/Middle[]], LIME,
+            @If[IsMouseButtonPressed[MouseButton/Right[]], DARKBLUE,
+              @If[IsMouseButtonPressed[MouseButton/Side[]], PURPLE,
+                @If[IsMouseButtonPressed[MouseButton/Extra[]], YELLOW,
+                  @If[IsMouseButtonPressed[MouseButton/Forward[]], ORANGE,
+                    @If[IsMouseButtonPressed[MouseButton/Back[]], BEIGE,
+                      ball_color]]]]]]]],
+      @Let[mouse, GetMousePosition[]],
+      BeginFrame[],
+      ClearBackground[RAYWHITE],
+      DrawText["move ball with mouse and click mouse button to change color",
+        10i32, 10i32, 20i32, DARKGRAY],
+      DrawCircle[mouse, 40.0f32, next_color],
+      EndFrame[],
+      frame[next_color]
+    ]]];
+
+@Main[
+  @Match[@Window[SCREEN_WIDTH, SCREEN_HEIGHT,
+    "raylib [core] example - input mouse", {}, @Block[
+      SetTargetFPS[60i32],
+      frame[DARKBLUE]
+    ]], {
+    (Result/Ok[_], nil),
+    (Result/Err[_], Print["无法创建窗口\n"])
+  }]
+];

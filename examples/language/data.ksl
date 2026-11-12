@@ -1,0 +1,42 @@
+# Data 类型, 构造器, 模式匹配与解构.
+#
+# 运行: cargo run -p ksl-cli -- run examples/language/data.ksl
+
+@Data[Shape, {
+  Circle[f64],
+  Rect[f64, f64],
+  Named[string]
+}];
+
+@Def[area, [shape : Shape] : f64,
+  @Match[shape, {
+    (/Circle[radius], MulF64[3.141592653589793, MulF64[radius, radius]]),
+    (/Rect[width, height], MulF64[width, height]),
+    (/Named[name], @Block[
+      @Let[_, Print[f"named shape: {name}\n"]],
+      0.0f64
+    ])
+  }]];
+
+@Let[shapes, {
+  Shape/Circle[2.0f64],
+  Shape/Rect[3.0f64, 4.0f64],
+  Shape/Named["triangle"]
+}];
+
+@Let[areas, @ListMap[shapes, @Fn[[shape : Shape] : f64, area[shape]]]];
+Print[f"areas={areas}\n"];
+
+# 单变体 Data 可以整体解构; 字段顺序与声明一致.
+@Data[Item, {
+  Make[string, i64, f64]
+}];
+
+@Let[order, Item/Make["keyboard", 2i64, 199.0f64]];
+@Let[Item/Make[product, quantity, unit_price], order];
+@Let[line_total, MulF64[I64ToF64[quantity], unit_price]];
+Print[f"product={product} quantity={quantity} total={line_total}\n"];
+
+# Pair 也可以直接解构.
+@Let[(left, right), (3i64, 4i64)];
+Print[f"pair=({left}, {right})\n"];

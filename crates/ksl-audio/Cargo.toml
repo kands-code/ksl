@@ -1,0 +1,23 @@
+[package]
+name = "ksl-audio"
+description = "ksl 音频能力的内置函数与后端服务"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[features]
+default = []
+miniaudio = ["dep:ksl-miniaudio-sys", "ksl-miniaudio-sys/miniaudio"]
+testing = []
+
+[dependencies]
+ksl-base.workspace = true
+ksl-catalog.workspace = true
+ksl-diagnostics.workspace = true
+ksl-value.workspace = true
+parking_lot.workspace = true
+ksl-miniaudio-sys = { workspace = true, optional = true }
+
+[lints]
+workspace = true

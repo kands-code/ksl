@@ -1,0 +1,106 @@
+# raylib [shapes] example - collision area.
+#
+# 来源: raylib 6.2 examples/shapes/shapes_collision_area.c (zlib).
+# 运行: cargo run -p ksl-cli --features raylib -- \
+#   run examples/raylib/shapes/shapes_collision_area.ksl
+# 鼠标移动蓝色方块, SPACE 暂停黄色方块. 关闭窗口退出.
+
+@Data[CollisionState, {
+  State[Rectangle, i32, bool]
+}];
+
+@Let[SCREEN_WIDTH, 800i32];
+@Let[SCREEN_HEIGHT, 450i32];
+@Let[UPPER_LIMIT, 40.0f32];
+@Let[BOX_B_SIZE, 60.0f32];
+@Let[RAYWHITE, Color/Rgba[245u8, 245u8, 245u8, 255u8]];
+@Let[BLACK, Color/Rgba[0u8, 0u8, 0u8, 255u8]];
+@Let[RED, Color/Rgba[230u8, 41u8, 55u8, 255u8]];
+@Let[GOLD, Color/Rgba[255u8, 203u8, 0u8, 255u8]];
+@Let[LIME, Color/Rgba[0u8, 158u8, 47u8, 255u8]];
+@Let[BLUE, Color/Rgba[0u8, 121u8, 241u8, 255u8]];
+@Let[LIGHTGRAY, Color/Rgba[200u8, 200u8, 200u8, 255u8]];
+
+@Def[clamp_box, [mouse : Vector2] : Rectangle,
+  @Block[
+    @Let[raw_x, SubF32[Vector2X[mouse], 30.0f32]],
+    @Let[raw_y, SubF32[Vector2Y[mouse], 30.0f32]],
+    @Let[x, @If[
+      GreaterOrEqualF32[AddF32[raw_x, BOX_B_SIZE], I32ToF32[SCREEN_WIDTH]],
+      SubF32[I32ToF32[SCREEN_WIDTH], BOX_B_SIZE],
+      @If[LessOrEqualF32[raw_x, 0.0f32], 0.0f32, raw_x]]],
+    @Let[y, @If[
+      GreaterOrEqualF32[AddF32[raw_y, BOX_B_SIZE], I32ToF32[SCREEN_HEIGHT]],
+      SubF32[I32ToF32[SCREEN_HEIGHT], BOX_B_SIZE],
+      @If[LessOrEqualF32[raw_y, UPPER_LIMIT], UPPER_LIMIT, raw_y]]],
+    Rectangle/Rect[x, y, BOX_B_SIZE, BOX_B_SIZE]
+  ]];
+
+@Def[frame, [state : CollisionState] : nil,
+  @If[WindowShouldClose[],
+    nil,
+    @Block[
+      @Let[box_a, @DataGet[state, 0u8]],
+      @Let[speed, @DataGet[state, 1u8]],
+      @Let[paused, @DataGet[state, 2u8]],
+
+      @Let[next_paused, @If[IsKeyPressed[Key/Space[]], Not[paused], paused]],
+      @Let[next_x,
+        @If[next_paused, RectangleX[box_a],
+          AddF32[RectangleX[box_a], I32ToF32[speed]]]],
+      @Let[bounce, Or[
+        GreaterOrEqualF32[AddF32[next_x, RectangleWidth[box_a]],
+          I32ToF32[SCREEN_WIDTH]],
+        LessOrEqualF32[next_x, 0.0f32]
+      ]],
+      @Let[next_speed, @If[bounce, NegI32[speed], speed]],
+      @Let[moved_a,
+        Rectangle/Rect[next_x, RectangleY[box_a], RectangleWidth[box_a],
+          RectangleHeight[box_a]]],
+      @Let[box_b, clamp_box[GetMousePosition[]]],
+      @Let[collision, RectangleOverlaps[moved_a, box_b]],
+      @Let[collision_rect,
+        @OptionGet[RectangleIntersection[moved_a, box_b],
+          Rectangle/Rect[0.0f32, 0.0f32, 0.0f32, 0.0f32]]],
+
+      BeginFrame[],
+      ClearBackground[RAYWHITE],
+      DrawRectangle[
+        Rectangle/Rect[0.0f32, 0.0f32, I32ToF32[SCREEN_WIDTH], UPPER_LIMIT],
+        @If[collision, RED, BLACK]],
+      DrawRectangle[moved_a, GOLD],
+      DrawRectangle[box_b, BLUE],
+      @If[collision,
+        @Block[
+          DrawRectangle[collision_rect, LIME],
+          DrawText["COLLISION!",
+            SubI32[QuotientI32[SCREEN_WIDTH, 2i32],
+              QuotientI32[MeasureText["COLLISION!", 20i32], 2i32]],
+            10i32, 20i32, BLACK],
+          @Let[area, MulI32[
+            I64ToI32[TruncateF32[RectangleWidth[collision_rect]]],
+            I64ToI32[TruncateF32[RectangleHeight[collision_rect]]]]],
+          DrawText[f"Collision Area: {area}", 300i32, 50i32, 20i32, BLACK]
+        ],
+        nil],
+      DrawText["Press SPACE to PAUSE/RESUME", 20i32,
+        SubI32[SCREEN_HEIGHT, 35i32], 20i32, LIGHTGRAY],
+      DrawFPS[10i32, 10i32],
+      EndFrame[],
+      frame[CollisionState/State[moved_a, next_speed, next_paused]]
+    ]]];
+
+@Main[
+  @Match[@Window[SCREEN_WIDTH, SCREEN_HEIGHT,
+    "raylib [shapes] example - collision area", {}, @Block[
+      SetTargetFPS[60i32],
+      frame[CollisionState/State[
+        Rectangle/Rect[10.0f32, 175.0f32, 200.0f32, 100.0f32],
+        4i32,
+        false
+      ]]
+    ]], {
+    (Result/Ok[_], nil),
+    (Result/Err[_], Print["无法创建窗口\n"])
+  }]
+];

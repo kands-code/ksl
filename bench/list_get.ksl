@@ -1,0 +1,17 @@
+# 列表下标读取的开销.
+#
+# 在 10000 个元素上顺序扫描 40 轮, 每轮每个元素读取一次.
+
+# @result 1999800000
+
+@Def[scan, [xs : List[i64], i : u64, n : u64, acc : i64] : i64,
+  @If[GreaterOrEqualU64[i, n], acc,
+    scan[xs, AddU64[i, 1u64], n, AddI64[acc, @ListGet[xs, i]]]]];
+
+@Def[rounds, [left : i64, xs : List[i64], acc : i64] : i64,
+  @If[LessOrEqualI64[left, 0], acc,
+    rounds[SubI64[left, 1], xs, scan[xs, 0u64, 10000u64, acc]]]];
+
+@Let[xs, ListRangeI64[0, 10000, 1u32]];
+@Let[result, rounds[40, xs, 0]];
+Print[f"{result}\n"];

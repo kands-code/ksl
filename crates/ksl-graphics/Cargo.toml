@@ -1,0 +1,23 @@
+[package]
+name = "ksl-graphics"
+description = "ksl 图形能力的纯值与纯数学实现"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[features]
+default = []
+raylib = ["dep:ksl-raylib-sys"]
+testing = []
+
+[dependencies]
+ksl-base.workspace = true
+ksl-catalog.workspace = true
+ksl-diagnostics.workspace = true
+ksl-value.workspace = true
+parking_lot.workspace = true
+ksl-raylib-sys = { workspace = true, optional = true }
+
+[lints]
+workspace = true

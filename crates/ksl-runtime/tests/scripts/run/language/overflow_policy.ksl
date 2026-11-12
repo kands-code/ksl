@@ -1,0 +1,50 @@
+# 整数溢出策略: 回绕与饱和.
+
+# 回绕: 结果按二进制补码取模.
+@Assert[
+  EqualI64[WrappingAddI64[9223372036854775807, 1], -9223372036854775808],
+  "WrappingAddI64"
+];
+@Assert[
+  EqualI64[WrappingSubI64[-9223372036854775808, 1], 9223372036854775807],
+  "WrappingSubI64"
+];
+@Assert[EqualI64[WrappingMulI64[9223372036854775807, 2], -2], "WrappingMulI64"];
+@Assert[
+  EqualI64[WrappingPowerI64[2, 63u32], -9223372036854775808],
+  "WrappingPowerI64"
+];
+@Assert[EqualU8[WrappingAddU8[255u8, 1u8], 0u8], "WrappingAddU8"];
+@Assert[EqualU8[WrappingSubU8[0u8, 1u8], 255u8], "WrappingSubU8"];
+@Assert[
+  EqualU64[WrappingAddU64[18446744073709551615u64, 1u64], 0u64],
+  "WrappingAddU64"
+];
+
+# 饱和: 结果限制在类型范围内.
+@Assert[
+  EqualI64[SaturatingAddI64[9223372036854775807, 1], 9223372036854775807],
+  "正向上界饱和"
+];
+@Assert[
+  EqualI64[SaturatingSubI64[-9223372036854775808, 1], -9223372036854775808],
+  "负向下界饱和"
+];
+@Assert[
+  EqualI64[SaturatingMulI64[-9223372036854775807, 2], -9223372036854775808],
+  "乘法负向饱和"
+];
+@Assert[
+  EqualI64[SaturatingPowerI64[2, 63u32], 9223372036854775807],
+  "幂正向上界饱和"
+];
+@Assert[
+  EqualI64[SaturatingPowerI64[-2, 65u32], -9223372036854775808],
+  "负底数奇次幂"
+];
+@Assert[EqualU8[SaturatingAddU8[255u8, 1u8], 255u8], "SaturatingAddU8"];
+@Assert[EqualU8[SaturatingSubU8[0u8, 1u8], 0u8], "SaturatingSubU8"];
+@Assert[
+  EqualU64[SaturatingAddU64[18446744073709551615u64, 1u64], 18446744073709551615u64],
+  "SaturatingAddU64"
+];

@@ -1,0 +1,15 @@
+# 正则匹配的开销.
+#
+# 编译一次模式, 在重复文本上查找全部匹配并统计数量.
+
+# @result 200000
+
+@Let[re, @Match[RegexCompile["([a-z]+)-([0-9]+)"], {
+  (Result/Ok[value], value),
+  (Result/Err[_], @Panic["正则应能编译"])
+}]];
+@Let[line, "abc-123 xyz-456 other 789 "];
+@Let[text, StringRepeat[line, 100000u64]];
+@Let[matches, RegexFindAll[re, text]];
+@Let[result, @ListLength[matches]];
+Print[f"{result}\n"]

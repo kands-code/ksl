@@ -1,0 +1,58 @@
+# 音频设备, 声音, 音乐与原始音频流.
+
+@Let[opened, InitAudioDevice[]];
+@Assert[@IsOk[opened], "初始化音频设备"];
+@Assert[IsAudioDeviceReady[], "音频设备应就绪"];
+SetMasterVolume[0.5f32];
+SetAudioStreamBufferSizeDefault[1024i32];
+
+@Let[sound,
+  @Match[LoadSound["dummy.wav"], {
+    (Result/Ok[value], value),
+    (Result/Err[_], @Panic["加载声音失败"])
+  }]];
+PlaySound[sound];
+@Assert[IsSoundPlaying[sound], "声音应正在播放"];
+SetSoundVolume[sound, 0.8f32];
+SetSoundPitch[sound, 1.0f32];
+SetSoundPan[sound, 0.0f32];
+PauseSound[sound];
+ResumeSound[sound];
+StopSound[sound];
+UnloadSound[sound];
+
+@Let[music,
+  @Match[LoadMusic["dummy.ogg"], {
+    (Result/Ok[value], value),
+    (Result/Err[_], @Panic["加载音乐失败"])
+  }]];
+PlayMusic[music];
+@Assert[IsMusicPlaying[music], "音乐应正在播放"];
+SetMusicVolume[music, 0.7f32];
+SetMusicPitch[music, 1.0f32];
+SetMusicPan[music, 0.0f32];
+SeekMusic[music, 1.0f32];
+StopMusic[music];
+UnloadMusic[music];
+
+@Let[stream,
+  @Match[LoadAudioStream[44100u32, 2u32], {
+    (Result/Ok[value], value),
+    (Result/Err[_], @Panic["创建音频流失败"])
+  }]];
+@Assert[IsAudioStreamProcessed[stream], "音频流缓冲区应可填充"];
+UpdateAudioStream[stream, {0.0f32, 0.0f32, 1.0f32, 1.0f32}];
+PlayAudioStream[stream];
+@Assert[IsAudioStreamPlaying[stream], "音频流应正在播放"];
+SetAudioStreamVolume[stream, 0.6f32];
+SetAudioStreamPitch[stream, 1.0f32];
+SetAudioStreamPan[stream, -0.5f32];
+PauseAudioStream[stream];
+ResumeAudioStream[stream];
+StopAudioStream[stream];
+UnloadAudioStream[stream];
+
+CloseAudioDevice[];
+@Assert[Not[IsAudioDeviceReady[]], "关闭后音频设备不应就绪"];
+
+@Main[nil];

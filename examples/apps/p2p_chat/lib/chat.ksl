@@ -1,0 +1,131 @@
+# 聊天协议与任务: 对端事件, 标准输入读取与协调者.
+#
+# 两个读任务把事件写入同一个 Channel; 协调者只接收这一条事件流.
+# 输入使用 ReadLineFromStdio, 提示由协调者先写到标准输出.
+#
+# 握手: 双方各发一行昵称, 收到对端昵称后才开始聊天.
+
+@Data[Event, {
+  LocalLine[string],
+  LocalEof[],
+  PeerLine[string],
+  PeerEof[],
+  PeerError[SocketError]
+}];
+
+@Let[usage, "usage: main.ksl -- listen <port> <nick> | connect <port> <nick>"];
+
+# 发送本端昵称并读取对端昵称. 成功返回对端昵称, 失败返回错误说明.
+@Def[handshake, [socket : Socket, nick : string] : Result[string, string],
+  @Match[WriteLineToSocket[socket, nick, 30000u64], {
+    (Result/Ok[_], @Match[ReadLineFromSocket[socket, 1024u64, 5000u64], {
+      (Result/Ok[line], @Match[line, {
+        (Option/Some[peer], Result/Ok[peer]),
+        (Option/None[], Result/Err["对端没有发送昵称"])
+      }]),
+      (Result/Err[_error], Result/Err["读取昵称失败"])
+    }]),
+    (Result/Err[_error], Result/Err["发送昵称失败"])
+  }]];
+
+# 本端输入提示符; 昵称左对齐到 8 列, 便于两端对齐.
+@Def[prompt, [nick : string] : string,
+  StringJoin[{StringPadStart[nick, 8u64, ' '], "> "}]];
+
+@Def[readStdin, [local : string, events : Sender[Event]] : nil,
+  @Block[
+    Print[prompt[local]],
+    @Match[ReadLineFromStdio[Stdin[]], {
+      (Result/Ok[line], @Match[line, {
+        (Option/Some[text], @Block[
+          @Let[_, @Match[@Send[events, Event/LocalLine[text]], {
+            (Result/Ok[_], nil),
+            (Result/Err[_], nil)
+          }]],
+          readStdin[local, events]
+        ]),
+        (Option/None[], @Block[
+          @Let[_, @Match[@Send[events, Event/LocalEof[]], {
+            (Result/Ok[_], nil),
+            (Result/Err[_], nil)
+          }]],
+          nil
+        ])
+      }]),
+      (Result/Err[_error], @Block[
+        @Let[_, @Match[@Send[events, Event/LocalEof[]], {
+          (Result/Ok[_], nil),
+          (Result/Err[_], nil)
+        }]],
+        nil
+      ])
+    }]
+  ]];
+
+@Def[readSocket, [socket : Socket, events : Sender[Event]] : nil,
+  @Match[ReadLineFromSocket[socket, 4096u64, 60000u64], {
+    (Result/Ok[line], @Match[line, {
+      (Option/Some[text], @Block[
+        @Let[_, @Match[@Send[events, Event/PeerLine[text]], {
+          (Result/Ok[_], nil),
+          (Result/Err[_], nil)
+        }]],
+        readSocket[socket, events]
+      ]),
+      (Option/None[], @Block[
+        @Let[_, @Match[@Send[events, Event/PeerEof[]], {
+          (Result/Ok[_], nil),
+          (Result/Err[_], nil)
+        }]],
+        nil
+      ])
+    }]),
+    (Result/Err[error], @Match[error, {
+      (SocketError/TimedOut[], readSocket[socket, events]),
+      (_, @Block[
+        @Let[_, @Match[@Send[events, Event/PeerError[error]], {
+          (Result/Ok[_], nil),
+          (Result/Err[_], nil)
+        }]],
+        nil
+      ])
+    }])
+  }]];
+
+@Def[coordinate,
+  [socket : Socket, local : string, peer : string, events : Receiver[Event]] : nil,
+  @Match[@Receive[events, Option/None[]], {
+    (Result/Ok[message], @Match[message, {
+      (Option/Some[event], @Match[event, {
+        (Event/LocalLine[text], @Block[
+          @Match[WriteLineToSocket[socket, text, 30000u64], {
+            (Result/Ok[_], nil),
+            (Result/Err[_error], Print["发送失败, 连接已关闭\r\n"])
+          }],
+          coordinate[socket, local, peer, events]
+        ]),
+        (Event/LocalEof[], @Block[
+          CloseSocket[socket],
+          nil
+        ]),
+        (Event/PeerLine[text], @Block[
+          Print[f"[{peer}] {text}\r\n"],
+          coordinate[socket, local, peer, events]
+        ]),
+        (Event/PeerEof[], Print[f"[{peer}] 已离开\r\n"]),
+        (Event/PeerError[_error], Print[f"[{peer}] 连接错误\r\n"])
+      }]),
+      (Option/None[], nil)
+    }]),
+    (Result/Err[_error], nil)
+  }]];
+
+@Def[runChat, [socket : Socket, local : string, peer : string] : nil,
+  @Block[
+    @Let[(events_tx : Sender[Event], events_rx : Receiver[Event]), @Channel[]],
+    @Let[_, @Spawn[@Fn[[] : nil, readStdin[local, events_tx]]]],
+    @Let[_, @Spawn[@Fn[[] : nil, readSocket[socket, events_tx]]]],
+    coordinate[socket, local, peer, events_rx]
+  ]];
+
+@Export[usage, handshake, runChat, ^Event];

@@ -1,0 +1,13 @@
+# 文本拆分与重组开销.
+#
+# 重复一段文本, 按空白拆词, 转大写后合回字符串.
+
+# @result 1080000
+
+@Let[line, "The quick brown fox jumps over the lazy dog. "];
+@Let[text, StringRepeat[line, 30000u64]];
+@Let[words, StringWords[text]];
+@Let[upper, @ListMap[words, @Fn[[w : string] : string, StringUppercase[w]]]];
+@Let[joined, StringJoin[upper]];
+@Let[result, StringLength[joined]];
+Print[f"{result}\n"]

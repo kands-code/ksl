@@ -1,0 +1,11 @@
+# 尾递归调用的开销.
+#
+# `loop` 是尾递归, 续延链不增长.
+
+# @result 600000
+
+@Def[loop, [n : i64, acc : i64] : i64,
+  @If[LessOrEqualI64[n, 0], acc, loop[SubI64[n, 1], AddI64[acc, 1]]]];
+
+@Let[result, loop[600000, 0]];
+Print[f"{result}\n"];

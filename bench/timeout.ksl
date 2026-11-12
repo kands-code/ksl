@@ -1,0 +1,21 @@
+# Channel 非阻塞接收的开销.
+#
+# 在空 Channel 上执行 150000 次 `Some[0]` 轮询, 每次登记后立即超时.
+
+# @result 150000
+
+@Def[poll, [n : i64, events : Receiver[i64], acc : i64] : i64,
+  @If[LessOrEqualI64[n, 0], acc,
+    @Block[
+      @Let[_, @Match[@Receive[events, Option/Some[0u64]], {
+        (Result/Ok[_], nil),
+        (Result/Err[_], nil)
+      }]],
+      poll[SubI64[n, 1], events, AddI64[acc, 1]]
+    ]]];
+
+@Main[
+  @Let[(_tx : Sender[i64], events : Receiver[i64]), @Channel[]],
+  @Let[result, poll[150000, events, 0]],
+  Print[f"{result}\n"]
+];

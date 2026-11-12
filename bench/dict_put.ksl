@@ -1,0 +1,12 @@
+# 字典写入的开销.
+#
+# 逐个写入 300000 个键.
+
+# @result 300000
+
+@Def[build, [n : i64, acc : Dict[i64, i64]] : Dict[i64, i64],
+  @If[LessOrEqualI64[n, 0], acc, build[SubI64[n, 1], @DictPut[acc, n, n]]]];
+
+@Let[d, build[300000, @Dict[]]];
+@Let[result, @DictLength[d]];
+Print[f"{result}\n"];

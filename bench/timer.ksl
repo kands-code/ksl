@@ -1,0 +1,37 @@
+# 延迟投递的开销.
+#
+# 服务任务等待 80000 条延迟消息; 投递任务逐条注册同截止时刻的定时消息.
+
+# @result 0
+
+@Def[serve, [remaining : i64, events : Receiver[i64]] : i64,
+  @If[EqualI64[remaining, 0],
+    0,
+    @Match[@Receive[events, Option/None[]], {
+      (Result/Ok[message], @Match[message, {
+        (Option/Some[_], serve[SubI64[remaining, 1], events]),
+        (Option/None[], -1)
+      }]),
+      (Result/Err[_error], -1)
+    }]
+  ]];
+
+@Def[arm, [remaining : i64, events : Sender[i64]] : nil,
+  @If[LessOrEqualI64[remaining, 0],
+    nil,
+    @Block[
+      @Let[_, @SetTimer[events, 1, 1u64]],
+      arm[SubI64[remaining, 1], events]
+    ]]];
+
+@Main[
+  @Let[(events : Sender[i64], incoming : Receiver[i64]), @Channel[]],
+  @Let[server, @Spawn[@Fn[[] : i64, serve[80000, incoming]]]],
+  @Let[arming, @Spawn[@Fn[[] : nil, arm[80000, events]]]],
+  @Let[_, @Join[arming]],
+  @Let[result, @Match[@Join[server], {
+    (Result/Ok[value], value),
+    (Result/Err[_reason], -1)
+  }]],
+  Print[f"{result}\n"]
+];

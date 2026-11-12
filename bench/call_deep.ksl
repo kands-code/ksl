@@ -1,0 +1,11 @@
+# 非尾递归调用的开销.
+#
+# `work` 是非尾递归, 续延帧在堆上累积.
+
+# @result 400000
+
+@Def[work, [n : i64] : i64,
+  @If[LessOrEqualI64[n, 0], 0, AddI64[work[SubI64[n, 1]], 1]]];
+
+@Let[result, work[400000]];
+Print[f"{result}\n"];

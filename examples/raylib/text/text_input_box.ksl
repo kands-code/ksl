@@ -1,0 +1,99 @@
+# raylib [text] example - input box.
+#
+# 来源: raylib 6.2 examples/text/text_input_box.c (zlib).
+# 运行: cargo run -p ksl-cli --features raylib -- \
+#   run examples/raylib/text/text_input_box.ksl
+# 鼠标悬停在输入框上后键盘输入, BACKSPACE 删除. 关闭窗口退出.
+
+@Data[InputBoxState, {
+  State[List[char], bool, i32]
+}];
+
+@Let[SCREEN_WIDTH, 800i32];
+@Let[SCREEN_HEIGHT, 450i32];
+@Let[MAX_INPUT_CHARS, 9u64];
+@Let[TEXT_BOX, Rectangle/Rect[300.0f32, 180.0f32, 225.0f32, 50.0f32]];
+@Let[RAYWHITE, Color/Rgba[245u8, 245u8, 245u8, 255u8]];
+@Let[LIGHTGRAY, Color/Rgba[200u8, 200u8, 200u8, 255u8]];
+@Let[GRAY, Color/Rgba[130u8, 130u8, 130u8, 255u8]];
+@Let[DARKGRAY, Color/Rgba[80u8, 80u8, 80u8, 255u8]];
+@Let[MAROON, Color/Rgba[190u8, 33u8, 55u8, 255u8]];
+@Let[RED, Color/Rgba[230u8, 41u8, 55u8, 255u8]];
+
+@Def[read_chars, [chars : List[char]] : List[char],
+  @Match[GetCharPressed[], {
+    (Option/Some[c],
+      @If[
+        And[
+          GreaterOrEqualU32[CharToU32[c], 32u32],
+          LessOrEqualU32[CharToU32[c], 125u32]
+        ],
+        @If[LessU64[@ListLength[chars], MAX_INPUT_CHARS],
+          read_chars[@ListAppend[chars, c]],
+          read_chars[chars]],
+        read_chars[chars]
+      ]),
+    (Option/None[], chars)
+  }]];
+
+@Def[frame, [state : InputBoxState] : nil,
+  @If[WindowShouldClose[],
+    nil,
+    @Block[
+      @Let[chars, @DataGet[state, 0u8]],
+      @Let[mouse_on_text, @DataGet[state, 1u8]],
+      @Let[frames, @DataGet[state, 2u8]],
+      @Let[next_mouse_on_text,
+        RectangleContainsPoint[TEXT_BOX, GetMousePosition[]]],
+      @Let[captured, @If[next_mouse_on_text, read_chars[chars], chars]],
+      @Let[after_backspace, @If[
+        And[
+          next_mouse_on_text,
+          And[
+            IsKeyPressed[Key/Backspace[]],
+            Not[@IsListEmpty[captured]]
+          ]
+        ],
+        @ListRemoveAt[captured, SubU64[@ListLength[captured], 1u64]],
+        captured]],
+      @Let[next_frames,
+        @If[next_mouse_on_text, AddI32[frames, 1i32], 0i32]],
+      @Let[name, CharsToString[after_backspace]],
+      @Let[count, @ListLength[after_backspace]],
+
+      @If[next_mouse_on_text,
+        SetMouseCursor[MouseCursor/IBeam[]],
+        SetMouseCursor[MouseCursor/Default[]]],
+      BeginFrame[],
+      ClearBackground[RAYWHITE],
+      DrawText["PLACE MOUSE OVER INPUT BOX!", 240i32, 140i32, 20i32, GRAY],
+      DrawRectangle[TEXT_BOX, LIGHTGRAY],
+      DrawRectangleLines[TEXT_BOX, 1.0f32,
+        @If[next_mouse_on_text, RED, DARKGRAY]],
+      DrawText[name, 305i32, 188i32, 40i32, MAROON],
+      DrawText[f"INPUT CHARS: {count}/{MAX_INPUT_CHARS}", 315i32, 250i32, 20i32,
+        DARKGRAY],
+      @If[next_mouse_on_text,
+        @If[LessU64[count, MAX_INPUT_CHARS],
+          @If[EqualI32[ModuloI32[QuotientI32[next_frames, 20i32], 2i32], 0i32],
+            DrawText["_", AddI32[308i32, MeasureText[name, 40i32]], 192i32,
+              40i32, MAROON],
+            nil],
+          DrawText["Press BACKSPACE to delete chars...", 230i32, 300i32, 20i32,
+            GRAY]],
+        nil],
+      EndFrame[],
+      frame[InputBoxState/State[after_backspace, next_mouse_on_text,
+        next_frames]]
+    ]]];
+
+@Main[
+  @Match[@Window[SCREEN_WIDTH, SCREEN_HEIGHT,
+    "raylib [text] example - input box", {}, @Block[
+      SetTargetFPS[60i32],
+      frame[InputBoxState/State[{}, false, 0i32]]
+    ]], {
+    (Result/Ok[_], nil),
+    (Result/Err[_], Print["无法创建窗口\n"])
+  }]
+];

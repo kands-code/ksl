@@ -1,0 +1,16 @@
+# 模块导入与导出.
+#
+# 运行: cargo run -p ksl-cli -- run examples/language/modules/main.ksl
+#
+# lib/geometry.ksl 导出 Shape 类型与 area 函数.
+
+@Use[{^Shape, area}, "lib/geometry"];
+
+@Main[
+  @Let[shapes, {
+    Shape/Circle[1.0f64],
+    Shape/Rect[3.0f64, 4.0f64]
+  }],
+  @Let[areas, @ListMap[shapes, @Fn[[shape : Shape] : f64, area[shape]]]],
+  Print[f"areas={areas}\n"]
+];

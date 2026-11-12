@@ -1,0 +1,6 @@
+@Data[Person, { Init[string, u8] }];
+
+@Let[pair, (1, "x")];
+@Let[(left : i64, right), pair];
+@Let[(_, kept), pair];
+@Let[Person/Init[name : string, age : u8], Person/Init["x", 1u8]];

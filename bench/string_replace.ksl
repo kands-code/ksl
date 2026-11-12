@@ -1,0 +1,15 @@
+# 文本字面量替换的开销.
+#
+# 反复在一行文本中替换出现的片段, 主要测每次调用的固定开销.
+
+# @result 10500000
+
+@Def[loop, [n : i64, acc : i64] : i64,
+  @If[LessOrEqualI64[n, 0], acc,
+    @Block[
+      @Let[replaced, StringReplaceAll["abc-def-ghi-jkl-mno-pqr-stu-vwx-yz ", "abc", "ABC"]],
+      loop[SubI64[n, 1], AddI64[acc, U64ToI64[StringLength[replaced]]]]
+    ]]];
+
+@Let[result, loop[300000, 0]];
+Print[f"{result}\n"]
